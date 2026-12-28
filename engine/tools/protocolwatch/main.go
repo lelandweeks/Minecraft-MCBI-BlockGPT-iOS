@@ -23,10 +23,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
 )
 
 // watched lists the packets the proxy replays to the console, builds itself or reads from the
-// console (see bedrock.go). A change to the schema of any of them, including the shared types it
+// console (see lanhost/bedrock.go and internal/packets). A change to the schema of any of them, including the shared types it
 // refers to, can mean the recorded templates no longer fit.
 var watched = []struct{ name, role string }{
 	{"RequestNetworkSettingsPacket", "read from the console"},
@@ -88,8 +90,8 @@ type docs struct {
 	token string
 	cache map[string][]byte
 
-	// templates is the file with the recorded packets for the template check; empty skips it.
-	templates string
+	// templates holds the recorded packets for the template check, by name; nil skips it.
+	templates map[string][]byte
 }
 
 func newDocs(repo, api, raw, token string) *docs {
@@ -112,12 +114,16 @@ func main() {
 		out      = flag.String("out", "", "write the findings as JSON to this file")
 		update   = flag.String("update", "", "write a new baseline from this tag and exit")
 		tags     = flag.String("tags", "", "comma separated tags to check instead of the newest release and preview")
-		tplPath  = flag.String("templates", "tools/protocolwatch/templates.json", "recorded packets for the template check (empty to skip)")
 	)
 	flag.Parse()
 
 	d := newDocs(*repo, *apiURL, *rawURL, os.Getenv("GITHUB_TOKEN"))
-	d.templates = *tplPath
+	recorded, err := packets.Parse(packets.BuiltIn())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "protocolwatch:", err)
+		os.Exit(1)
+	}
+	d.templates = recorded.Newest().Packets
 	if err := run(d, *basePath, *out, *update, *tags); err != nil {
 		fmt.Fprintln(os.Stderr, "protocolwatch:", err)
 		os.Exit(1)
@@ -516,7 +522,7 @@ func (d *docs) describe(base, snap *baseline, changed []string) finding {
 
 1. Check whether the game version behind `+"`%s`"+` has reached your console. Preview tags are betas; only a stable release matters for most players.
 2. Once the console is updated, join through the proxy. If that works, nothing is broken: refresh the baseline with `+"`go run ./tools/protocolwatch -update %s`"+`, commit it and close this issue.
-3. If the join hangs, or the template check lists candidate bytes, update the templates (`+"`lanhost/bedrock.go`"+` and `+"`tools/protocolwatch/templates.json`"+`) as described in `+"`docs/UPDATING.md`"+`, then refresh the baseline.
+3. If the join hangs, or the template check lists candidate bytes, update the templates (`+"`internal/packets/packets.json`"+`) as described in `+"`docs/UPDATING.md`"+`, then refresh the baseline.
 
 Change key: `+"`%s`"+`. Opened by the "Protocol watch" workflow.
 `, snap.Tag, snap.Tag, key)

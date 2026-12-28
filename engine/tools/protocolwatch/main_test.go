@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
 )
 
 // fakeRepo serves a release list and raw schema files for a few tags, mimicking the GitHub API
@@ -274,11 +276,8 @@ func TestTemplateCheck(t *testing.T) {
 			`, "Odd": {"type": "weird", "x-ordinal-index": 1}`, `, "Odd"`),
 	}}
 	d := f.docs(t)
-	d.templates = filepath.Join(t.TempDir(), "templates.json")
 	// 0x20 is the zigzag varint for a chunk radius of 16.
-	if err := os.WriteFile(d.templates, []byte(`{"ChunkRadiusUpdatedPacket": "20"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	d.templates = map[string][]byte{"ChunkRadiusUpdatedPacket": {0x20}}
 	base, err := d.snapshot("vBase")
 	if err != nil {
 		t.Fatal(err)
@@ -311,11 +310,36 @@ func TestTemplateCheck(t *testing.T) {
 	}
 
 	// A baseline that does not reproduce the recorded bytes must not produce a verdict.
-	if err := os.WriteFile(d.templates, []byte(`{"ChunkRadiusUpdatedPacket": "2000"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	d.templates = map[string][]byte{"ChunkRadiusUpdatedPacket": {0x20, 0}}
 	findings, err := check(d, base, []string{"vSame"})
 	if err != nil || len(findings) != 1 || findings[0].Labels[1] != labelUnknown {
 		t.Fatalf("a template that does not fit the baseline must give %s: %v %v", labelUnknown, findings, err)
+	}
+}
+
+// The file holds only the end of Transfer, and the schema describes all of it.
+func TestTemplateCheckOfTransfer(t *testing.T) {
+	transfer := func(files map[string]string, props, required string) map[string]string {
+		files["TransferPacket.json"] = `{"type": "object", "properties": {
+  "Host": {"type": "string", "x-ordinal-index": 0},
+  "Port": {"type": "integer", "x-underlying-type": "uint16", "x-ordinal-index": 1},
+  "Reload": {"type": "boolean", "x-underlying-type": "boolean", "x-ordinal-index": 2}` + props +
+			`}, "required": ["Host", "Port", "Reload"` + required + `]}`
+		return files
+	}
+	f := &fakeRepo{files: map[string]map[string]string{
+		"vBase": transfer(schemaSet("1.0", 100, `"a": 1`, `"x": 1`), "", ""),
+		"vSame": transfer(schemaSet("1.1", 101, `"a": 2`, `"x": 1`), "", ""),
+		"vNew": transfer(schemaSet("1.2", 102, `"a": 3`, `"x": 1`),
+			`, "Flag": {"type": "boolean", "x-underlying-type": "boolean", "default": false, "x-ordinal-index": 3}`, `, "Flag"`),
+	}}
+	d := f.docs(t)
+	d.templates = map[string][]byte{packets.TransferEnd: {0}}
+	if tc := d.checkTemplates("vBase", "vSame"); tc.label != labelUnchanged {
+		t.Errorf("same schema: %s\n%s", tc.label, tc.markdown())
+	}
+	tc := d.checkTemplates("vBase", "vNew")
+	if text := tc.markdown(); tc.label != labelChanged || !strings.Contains(text, "recorded  00\ncandidate 0000\n") {
+		t.Errorf("new field: %s\n%s", tc.label, text)
 	}
 }

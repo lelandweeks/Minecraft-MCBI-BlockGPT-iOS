@@ -86,7 +86,8 @@ Transfer earlier is silently ignored. The proxy therefore plays a minimal server
 Packet 8 starts with a varuint response code: 0 refused, 1 send packs, 2 all packs downloaded,
 3 stack finished (followed by the name as a string). Everything except the Transfer packet is a
 byte-for-byte template recorded from a working session (26.70 adds one byte to `NetworkSettings` and
-to `Transfer`). The `Login` packet is never parsed or
+to `Transfer`). The templates are in `internal/packets/packets.json`, with one set per protocol number
+from which they changed; [UPDATING.md](UPDATING.md) describes the file. The `Login` packet is never parsed or
 stored; the real server authenticates the player after the transfer.
 
 ## 5. After the transfer

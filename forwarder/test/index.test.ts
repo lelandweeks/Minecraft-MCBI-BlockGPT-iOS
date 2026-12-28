@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { cleanHost, isPublicAddress } from "../src/address.ts";
 import { sockets } from "../src/http.ts";
 import worker from "../src/index.ts";
-import { checksPerDay, requestsPerDay } from "../src/registry.ts";
+import { checksPerDay, maxCallers, requestsPerCaller, requestsPerDay } from "../src/registry.ts";
 
 const info = JSON.stringify({
 	name: "Example",
@@ -557,6 +557,64 @@ it("has a daily limit for the whole service", async () => {
 	expect((await register("play.example.net", 2)).status).toBe(200);
 });
 
+function joinFrom(base: string, address: string): Promise<Response> {
+	return send(`${base}/v1/join`, { headers: { "cf-connecting-ip": address } });
+}
+
+function countOfRequests(): Promise<number> {
+	return runInDurableObject(registry(), (_instance, state) => {
+		const sql = "SELECT count FROM counts WHERE kind = 'request' ORDER BY date DESC LIMIT 1";
+		return state.storage.sql.exec<{ count: number }>(sql).one().count;
+	});
+}
+
+it("has a daily limit per caller, which stops nobody else", async () => {
+	const base = await registered();
+	for (let i = 0; i < requestsPerCaller; i++) {
+		expect((await joinFrom(base, "2001:db8:1:2::1")).status).toBe(200);
+	}
+	connect.mockClear();
+	expect((await joinFrom(base, "2001:db8:1:2::1")).status).toBe(429);
+	expect((await joinFrom(base, "2001:db8:1:2::ffff")).status).toBe(429); // the same /64
+	expect(connect).not.toHaveBeenCalled();
+	expect(await countOfRequests()).toBe(requestsPerCaller); // the refused ones do not count
+	expect((await joinFrom(base, "2001:db8:1:3::1")).status).toBe(200);
+	expect((await joinFrom(base, "198.51.100.7")).status).toBe(200);
+	vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 60 * 60 * 1000 });
+	expect((await joinFrom(base, "2001:db8:1:2::1")).status).toBe(200);
+});
+
+it("counts only what is forwarded toward the limit per caller", async () => {
+	const base = await registered();
+	const unknown = `https://${"0".repeat(32)}-join.mcbi.ai`;
+	for (let i = 0; i < requestsPerCaller; i++) {
+		expect((await joinFrom(unknown, "198.51.100.7")).status).toBe(404);
+	}
+	expect((await joinFrom(base, "198.51.100.7")).status).toBe(200);
+});
+
+it("lets new callers join when it can't remember more, and keeps the limit of the others", async () => {
+	const base = await registered();
+	const id = base.slice(8, 40);
+	await runInDurableObject(registry(), (instance) => {
+		for (let i = 0; i < requestsPerCaller; i++) {
+			instance.use(id, "first");
+		}
+		for (let i = 1; i < maxCallers; i++) {
+			instance.use(id, `caller ${i}`);
+		}
+		for (let i = 0; i <= requestsPerCaller; i++) {
+			expect(instance.use(id, "one too many")).toEqual({
+				host: "play.example.net",
+				port: 19132,
+			});
+		}
+		expect(instance.use(id, "first")).toBe("limit");
+		const { callers } = instance as unknown as { callers: Map<string, number> };
+		expect(callers.size).toBe(maxCallers);
+	});
+});
+
 it("tells the app whether a join would be forwarded, and nothing else", async () => {
 	const health = async (settings: Partial<Env> = {}) => {
 		const url = "https://register-join.mcbi.ai/v1/servers";
@@ -607,6 +665,17 @@ it("deletes servers that were not used for 90 days", async () => {
 	expect(await runDurableObjectAlarm(registry())).toBe(true); // it runs again every day
 });
 
+// Everything that the object has stored, as text.
+function dumpStorage(): Promise<string> {
+	return runInDurableObject(registry(), async (_instance, state) =>
+		JSON.stringify([
+			[...(await state.storage.list())],
+			state.storage.sql.exec("SELECT * FROM servers").toArray(),
+			state.storage.sql.exec("SELECT * FROM counts").toArray(),
+		]),
+	);
+}
+
 it("stores host, port, id and date only", async () => {
 	const base = await registered();
 	await send(`${base}/v1/join/1`, {
@@ -621,6 +690,13 @@ it("stores host, port, id and date only", async () => {
 		servers: state.storage.sql.exec("SELECT * FROM servers").toArray(),
 		counts: state.storage.sql.exec("SELECT kind, count FROM counts ORDER BY kind").toArray(),
 	}));
+	// Nothing about the caller is there: no address, and not the hash that the limits use.
+	expect(await dumpStorage()).not.toMatch(/198\.51\.100\.7|secret/);
+	const [caller] = await runInDurableObject(registry(), (instance) => [
+		...(instance as unknown as { callers: Map<string, number> }).callers.keys(),
+	]);
+	expect(caller).toMatch(/^[0-9a-f]{32}$/);
+	expect(await dumpStorage()).not.toContain(caller);
 	expect(rows).toEqual({
 		tables: [{ name: "counts" }, { name: "servers" }],
 		servers: [

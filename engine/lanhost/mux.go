@@ -31,8 +31,9 @@ type mux struct {
 	// direct ignores discovery requests: the cards are pushed by Engine instead.
 	direct bool
 	// dump logs the ID and size of every Bedrock packet.
-	dump   bool
-	router *router
+	dump    bool
+	router  *router
+	packets *packetSource
 	// refresh is the pause between two questions to a server.
 	refresh time.Duration
 	// onChange is called after the state of a world changed; nil in tests that do not need it.
@@ -287,7 +288,7 @@ func (w *world) refresh(ctx context.Context) {
 	target := w.target
 	notForwarded := false
 	if err == nil && !w.fixed {
-		target, err = w.m.router.target(ctx, w.cfg, url)
+		target, err = w.m.router.target(ctx, w.cfg, url, w.forwarderAge())
 		notForwarded = err != nil
 	}
 	if ctx.Err() != nil {
@@ -309,6 +310,17 @@ func (w *world) refresh(ctx context.Context) {
 	if first {
 		w.log.Info("world announced", "version", info.Version, "id", w.id, "target", target.Host, "port", target.Port)
 	}
+}
+
+// forwarderAge is how old the forwarder's last answer may be. The engine starts with new worlds, and a
+// server that is added or gets another address is one too, so each of these asks the forwarder now.
+func (w *world) forwarderAge() time.Duration {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.known {
+		return freshAge
+	}
+	return w.m.router.aliveAge
 }
 
 // sendSignal delivers a signaling message to a client over LAN discovery.
@@ -388,7 +400,7 @@ func (w *world) transfer(conn *nnConn) {
 	w.mu.Unlock()
 	target := fmt.Sprintf("%s:%d", to.Host, to.Port)
 	w.log.Info("console joined, transferring", "target", target)
-	if err := serveTransfer(conn, to.Host, to.Port, w.log, w.m.dump, w.transferred); err != nil {
+	if err := serveTransfer(conn, w.m.packets.current(), to.Host, to.Port, w.log, w.m.dump, w.transferred); err != nil {
 		w.log.Warn("session ended", "error", err)
 		return
 	}

@@ -219,6 +219,9 @@ func startEngine(t *testing.T, mode string, push bool, setup ...func(*Engine)) (
 		t.Fatal(err)
 	}
 	testForwarder(t, e.router)
+	noPackets := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(noPackets.Close)
+	e.packets.url = noPackets.URL
 	cfg := testServer(t, httptest.NewServer(http.HandlerFunc(joinHandler)))
 	if err := e.SetServers(listJSON(t, server{"a", "My server", cfg.Host, cfg.Port})); err != nil {
 		t.Fatal(err)
@@ -309,22 +312,23 @@ func TestDirectJoin(t *testing.T) {
 	t.Parallel()
 	t.Run("forwarder", func(t *testing.T) { // the test server has no HTTPS
 		t.Parallel()
-		testJoin(t, "")
+		joinWith(t, "")
 	})
 	t.Run("test transfer", func(t *testing.T) {
 		t.Parallel()
-		testJoin(t, "tunnel.example:443")
+		joinWith(t, "tunnel.example:443")
 	})
 }
 
-func testJoin(t *testing.T, transfer string) {
-	e, status, c := startEngine(t, ModeDirect, true, func(e *Engine) {
+func joinWith(t *testing.T, transfer string, setup ...func(*Engine)) {
+	t.Helper()
+	e, status, c := startEngine(t, ModeDirect, true, append(setup, func(e *Engine) {
 		if transfer != "" {
 			if err := e.SetTestTransfer(transfer); err != nil {
 				t.Fatal(err)
 			}
 		}
-	})
+	})...)
 	target := WorldConfig{Host: testHostname, Port: forwarderPort}
 	if transfer != "" {
 		target = WorldConfig{Host: "tunnel.example", Port: 443}
@@ -434,14 +438,14 @@ func testJoin(t *testing.T, transfer string) {
 			}
 		}
 	}
-	exchange(idRequestNetworkSettings, binary.BigEndian.AppendUint32(nil, protocol2670), idNetworkSettings)
+	exchange(idRequestNetworkSettings, binary.BigEndian.AppendUint32(nil, 2259), idNetworkSettings)
 	compressed = true
 	exchange(idLogin, []byte("ignored"), idResourcePacksInfo)
 	exchange(idResourcePackClientResponse, []byte{2}, idResourcePackStack)
 	exchange(idResourcePackClientResponse, []byte{3}, idItemRegistry)
 	exchange(idRequestChunkRadius, []byte{16}, idUnknown145)
 	got := exchange(idSetLocalPlayerAsInitialised, []byte{1}, idTransfer)
-	if want := transferPayload(target.Host, target.Port, protocol2670); !bytes.Equal(got, want) {
+	if want := transferPayload(target.Host, target.Port, []byte{0, 0, 0}); !bytes.Equal(got, want) {
 		t.Fatalf("Transfer = %x, want %x", got, want)
 	}
 	status.expect(t, StatusRunning, serverJoining)
@@ -454,17 +458,17 @@ func TestTransferTarget(t *testing.T) {
 	cfg := WorldConfig{Host: "play.example", Port: 19132}
 	forwarded := WorldConfig{Host: testHostname, Port: forwarderPort}
 
-	if got, err := r.target(ctx, cfg, "https://play.example:19132/v1/join"); err != nil || got != cfg || count.Load() != 0 {
+	if got, err := r.target(ctx, cfg, "https://play.example:19132/v1/join", aliveAge); err != nil || got != cfg || count.Load() != 0 {
 		t.Errorf("HTTPS: %+v %v, %d registrations", got, err, count.Load())
 	}
 	for range 2 {
-		if got, err := r.target(ctx, cfg, "http://play.example:19132/v1/join"); err != nil || got != forwarded || count.Load() != 1 {
+		if got, err := r.target(ctx, cfg, "http://play.example:19132/v1/join", aliveAge); err != nil || got != forwarded || count.Load() != 1 {
 			t.Errorf("HTTP: %+v %v, %d registrations", got, err, count.Load())
 		}
 	}
 	old := registration{testHostname, time.Now().Add(-registrationAge - time.Minute)}
 	r.known["play.example:19132"] = old
-	if _, err := r.target(ctx, cfg, "http://"); err != nil || count.Load() != 2 {
+	if _, err := r.target(ctx, cfg, "http://", aliveAge); err != nil || count.Load() != 2 {
 		t.Errorf("not registered again after a day: %v, %d", err, count.Load())
 	}
 
@@ -477,11 +481,11 @@ func TestTransferTarget(t *testing.T) {
 			_, _ = w.Write([]byte(answer))
 		}))
 		r.registerURL = bad.URL
-		if got, err := r.target(ctx, WorldConfig{Host: "other.example", Port: 1}, "http://"); err == nil {
+		if got, err := r.target(ctx, WorldConfig{Host: "other.example", Port: 1}, "http://", aliveAge); err == nil {
 			t.Errorf("%s: accepted %+v", answer, got)
 		}
 		r.known["play.example:19132"] = old
-		if got, err := r.target(ctx, cfg, "http://"); err != nil || got != forwarded {
+		if got, err := r.target(ctx, cfg, "http://", aliveAge); err != nil || got != forwarded {
 			t.Errorf("%s: known hostname not kept: %+v %v", answer, got, err)
 		}
 		bad.Close()
@@ -694,6 +698,7 @@ func TestForwarderGoesDownAndComesBack(t *testing.T) {
 	t.Cleanup(forwarder.Close)
 	e, reports, c := startEngine(t, ModeDirect, true, func(e *Engine) {
 		e.router.registerURL = forwarder.URL
+		e.router.aliveAge = 0
 		e.refresh = 100 * time.Millisecond
 	})
 	for _, down := range []int32{http.StatusServiceUnavailable, http.StatusNotFound, http.StatusOK, 0} {
@@ -714,18 +719,140 @@ func TestForwarderGoesDownAndComesBack(t *testing.T) {
 	}
 }
 
-// The slowest way to notice: the server's HTTPS and the forwarder both hang.
-func TestForwarderIsNoticedWithinAMinute(t *testing.T) {
-	if d := aliveAge + refreshInterval + infoTimeout + forwarderTries*forwarderTimeout; d >= time.Minute {
+// The slowest way to notice that it works again: the server's HTTPS hangs, and the forwarder's answer
+// comes at the last moment.
+func TestForwarderIsNoticedAgainWithinAMinute(t *testing.T) {
+	if d := refreshInterval + infoTimeout + forwarderTries*forwarderTimeout; d >= time.Minute {
 		t.Errorf("can take %s", d)
 	}
+}
+
+// countingForwarder answers the question whether it works with status, and counts it.
+func countingForwarder(t *testing.T, status *atomic.Int32) (url string, asked *atomic.Int32) {
+	t.Helper()
+	asked = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodHead {
+			asked.Add(1)
+			w.WriteHeader(int(status.Load()))
+			return
+		}
+		_, _ = w.Write([]byte(`{"hostname":"` + testHostname + `"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, asked
+}
+
+func TestTimesBetweenQuestionsToTheForwarder(t *testing.T) {
+	var status atomic.Int32
+	status.Store(http.StatusMethodNotAllowed)
+	url, asked := countingForwarder(t, &status)
+	r := newRouter(url)
+	clock := time.Now()
+	r.now = func() time.Time { return clock }
+	// refresh asks for two servers at once, as every refresh does, and returns whether the forwarder was asked.
+	refresh := func() bool {
+		before := asked.Load()
+		for _, host := range []string{"a.example", "b.example"} {
+			_, _ = r.target(context.Background(), WorldConfig{Host: host, Port: 1}, "http://", r.aliveAge)
+		}
+		clock = clock.Add(refreshInterval + 100*time.Millisecond) // the pause and the answer of the server
+		return asked.Load() > before
+	}
+	var times []int
+	for i := range 21 {
+		if refresh() {
+			times = append(times, i)
+		}
+	}
+	if want := []int{0, 10, 20}; !slices.Equal(times, want) { // every 5 minutes
+		t.Errorf("while it works, asked at refresh %v, want %v", times, want)
+	}
+	status.Store(http.StatusServiceUnavailable)
+	clock = clock.Add(aliveAge)
+	for i := range 5 {
+		if !refresh() {
+			t.Errorf("while it does not work, not asked at refresh %d", i)
+		}
+	}
+	status.Store(http.StatusMethodNotAllowed)
+	if !refresh() || refresh() {
+		t.Error("not asked once and then left alone when it works again")
+	}
+}
+
+// A no for one server is a no for all: the others do not keep an older yes.
+func TestANoReplacesAnOlderYes(t *testing.T) {
+	var status atomic.Int32
+	status.Store(http.StatusMethodNotAllowed)
+	url, _ := countingForwarder(t, &status)
+	r := newRouter(url)
+	clock := time.Now()
+	r.now = func() time.Time { return clock }
+	if err := r.alive(context.Background(), freshAge); err != nil {
+		t.Fatal(err)
+	}
+	status.Store(http.StatusServiceUnavailable)
+	clock = clock.Add(time.Minute)
+	if r.alive(context.Background(), freshAge) == nil || r.alive(context.Background(), aliveAge) == nil {
+		t.Error("still counts as working")
+	}
+}
+
+func TestForwarderIsAskedAtTheStartAndForANewServer(t *testing.T) {
+	t.Parallel()
+	var status atomic.Int32
+	status.Store(http.StatusMethodNotAllowed)
+	url, asked := countingForwarder(t, &status)
+	clock := time.Now()
+	var passed atomic.Int64
+	e, reports, _ := startEngine(t, ModeDirect, true, func(e *Engine) {
+		e.router.registerURL = url
+		e.router.now = func() time.Time { return clock.Add(time.Duration(passed.Load())) }
+		e.refresh = 50 * time.Millisecond
+	})
+	expect := func(name string, want int32) {
+		t.Helper()
+		time.Sleep(300 * time.Millisecond) // some refreshes
+		if got := asked.Load(); got != want {
+			t.Errorf("%s: asked %d times, want %d", name, got, want)
+		}
+		passed.Add(int64(freshAge))
+	}
+	expect("start", 1)
+	first := e.servers[0]
+	cfg := testServer(t, httptest.NewServer(http.HandlerFunc(joinHandler)))
+	second := server{"b", "Second", cfg.Host, cfg.Port}
+	set := func(states []string, list ...server) {
+		t.Helper()
+		if err := e.SetServers(listJSON(t, list...)); err != nil {
+			t.Fatal(err)
+		}
+		reports.expect(t, StatusRunning, states...)
+	}
+	both := []string{serverReady, serverReady}
+	set(both, first, second)
+	expect("a new server", 2)
+	second.Name = "Renamed"
+	set(both, first, second)
+	expect("another name", 2)
+	other := testServer(t, httptest.NewServer(http.HandlerFunc(joinHandler)))
+	second.Port = other.Port
+	set(both, first, second)
+	expect("another address", 3)
+	e.Stop()
+	if err := e.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reports.expect(t, StatusRunning, both...)
+	expect("the next start", 4)
 }
 
 func TestDirectServerNeverAsksTheForwarder(t *testing.T) {
 	r := newRouter(ForwarderURL)
 	r.registerURL = "http://127.0.0.1:1"
 	cfg := WorldConfig{Host: "play.example", Port: 19132}
-	if got, err := r.target(context.Background(), cfg, "https://play.example:19132/v1/join"); err != nil || got != cfg {
+	if got, err := r.target(context.Background(), cfg, "https://play.example:19132/v1/join", aliveAge); err != nil || got != cfg {
 		t.Errorf("%+v %v", got, err)
 	}
 }
@@ -776,7 +903,8 @@ func TestNewEngine(t *testing.T) {
 		t.Error("accepted an unknown mode")
 	}
 	e, err := NewEngine(ModeDirect, "", ForwarderURL, false, nil)
-	if err != nil || e.bind != ":7551" || e.router.registerURL != ForwarderURL {
+	if err != nil || e.bind != ":7551" || e.router.registerURL != ForwarderURL+"/v1/servers" ||
+		e.packets.url != ForwarderURL+"/v1/packets" {
 		t.Errorf("%+v %v", e, err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -75,6 +76,7 @@ type Engine struct {
 	log      *slog.Logger
 	dump     bool
 	router   *router
+	packets  *packetSource
 
 	// transferTo replaces every server in the Transfer packet; see SetTestTransfer.
 	transferTo WorldConfig
@@ -102,18 +104,22 @@ type Engine struct {
 }
 
 // NewEngine returns a stopped engine without servers. iface is the Wi-Fi interface ("en0" on an
-// iPhone); empty picks the first en* interface with an IPv4 address. forwarder is the address that
-// registers servers, ForwarderURL outside of tests. debug turns on debug logging and packet IDs.
+// iPhone); empty picks the first en* interface with an IPv4 address. forwarder is the address of the
+// forwarder, ForwarderURL outside of tests. debug turns on debug logging and packet IDs.
 func NewEngine(mode, iface, forwarder string, debug bool, listener StatusListener) (*Engine, error) {
 	if mode != ModeDirect && mode != ModeListen {
 		return nil, fmt.Errorf("unknown mode %q", mode)
+	}
+	packets, err := newPacketSource(forwarder + packetsPath)
+	if err != nil {
+		return nil, err
 	}
 	level := slog.LevelInfo
 	if debug {
 		level = slog.LevelDebug
 	}
 	return &Engine{
-		mode: mode, iface: iface, listener: listener, dump: debug, router: newRouter(forwarder),
+		mode: mode, iface: iface, listener: listener, dump: debug, router: newRouter(forwarder + serversPath), packets: packets,
 		log:     slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})),
 		bind:    fmt.Sprintf(":%d", discoveryPort),
 		refresh: refreshInterval,
@@ -131,6 +137,23 @@ func (e *Engine) SetTestTransfer(addr string) error {
 	}
 	e.transferTo = to
 	return nil
+}
+
+// SetPacketKeeper sets who keeps a new packet file. It must be called before Start.
+func (e *Engine) SetPacketKeeper(keeper PacketKeeper) { e.packets.keeper = keeper }
+
+// UseKeptPackets reads the packet file that was kept last at path and uses it, unless the built-in one
+// has a higher revision. Without a file it does nothing. It fails if the file can't be used, and the
+// engine goes on with the one it has.
+func (e *Engine) UseKeptPackets(path string) error {
+	content, err := os.ReadFile(path) //nolint:gosec // the app's file, not a path from outside
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the kept packets: %w", err)
+	}
+	return e.packets.use(content)
 }
 
 // CheckResult is what Check finds out about a server.
@@ -152,7 +175,7 @@ func (e *Engine) Check(host string, port int) (*CheckResult, error) {
 		return nil, err
 	}
 	result := &CheckResult{}
-	if _, err := e.router.target(context.Background(), cfg, url); err != nil {
+	if _, err := e.router.target(context.Background(), cfg, url, freshAge); err != nil {
 		e.log.Warn("server not forwarded", "error", err)
 		result.NotForwarded = true
 	}
@@ -241,7 +264,7 @@ func (e *Engine) Start() error {
 	e.mux = &mux{
 		conn: conn, log: e.log, ctx: e.ctx, peers: map[uint64]peerEntry{}, worlds: map[uint64]*world{},
 		rel: newReliability(), sem: make(chan struct{}, maxNegotiations),
-		direct: e.mode == ModeDirect, dump: e.dump, router: e.router, refresh: e.refresh, onChange: e.report,
+		direct: e.mode == ModeDirect, dump: e.dump, router: e.router, packets: e.packets, refresh: e.refresh, onChange: e.report,
 	}
 	_, wifiErr := wifiIPv4(e.iface)
 	e.mu.Lock()
@@ -255,7 +278,17 @@ func (e *Engine) Start() error {
 	e.tasks.Go(e.mux.pruneLoop)
 	e.tasks.Go(e.mux.run)
 	e.tasks.Go(func() { e.announceLoop(ctx, conn) })
+	if len(e.currentWorlds()) > 0 {
+		e.tasks.Go(func() { e.updatePackets(ctx) })
+	}
 	return nil
+}
+
+// updatePackets asks for newer packets once. Without an answer the engine goes on with those it has.
+func (e *Engine) updatePackets(ctx context.Context) {
+	if err := e.packets.update(ctx); err != nil && ctx.Err() == nil {
+		e.log.Warn("no new packets", "error", err)
+	}
 }
 
 // Stop ends announcing and any join in progress, and frees the port before it returns.

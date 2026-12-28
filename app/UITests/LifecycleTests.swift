@@ -81,13 +81,36 @@ final class LifecycleTests: XCTestCase {
         waitForPort(free: true)
     }
 
+    func testAsksForPacketsAtEachStartAndKeepsThem() throws {
+        let standIns = try XCTUnwrap(standIns)
+        try launch(servers: #"[{"id":"a","name":"Blocky Bay","host":"localhost","port":\#(standIns.port)}]"#)
+        expectCard("Blocky Bay, Ready")
+        waitForPacketRequests(1)
+        XCUIDevice.shared.press(.home)
+        waitForPort(free: true)
+        app.activate()
+        waitForPacketRequests(2)
+        app.terminate()
+        try launch(servers: nil)
+        expectCard("Blocky Bay, Ready")
+        waitForPacketRequests(3)
+        let tags = standIns.packets.tagsOfRequests
+        XCTAssertNotEqual(tags[0], standIns.packets.tag)
+        XCTAssertEqual(Array(tags[1...]), [standIns.packets.tag, standIns.packets.tag])
+    }
+
     func testDoesNotSaveAWrongAddress() throws {
         try launch(servers: "[]")
-        type("localhost:1\n", into: "Server address")  // the Go key
+        type("localhost:1", into: "Server address")
+        let field = app.descendants(matching: .any)["Server address"]
+        // A Go key in the same change as the last letter counts as a pasted line break.
+        let isTyped = expectation(for: NSPredicate(format: "value == 'localhost:1'"), evaluatedWith: field)
+        wait(for: [isTyped], timeout: 10)
+        field.typeText("\n")  // the Go key
         let error = app.staticTexts["No answer from that server. Check the address and the port."]
         XCTAssertTrue(error.waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["Add server"].exists)
-        XCTAssertEqual(app.descendants(matching: .any)["Server address"].value as? String, "localhost")
+        XCTAssertEqual(field.value as? String, "localhost")
         app.terminate()
         try launch(servers: nil)
         XCTAssertTrue(app.staticTexts["Join a server"].waitForExistence(timeout: 10))
@@ -103,6 +126,12 @@ final class LifecycleTests: XCTestCase {
 
     private func expectCard(_ label: String, line: UInt = #line) {
         XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 30), "\(label) is not shown", line: line)
+    }
+
+    private func waitForPacketRequests(_ count: Int, line: UInt = #line) {
+        let deadline = Date.now.addingTimeInterval(10)
+        while (standIns?.packets.tagsOfRequests.count ?? 0) < count, Date.now < deadline { usleep(100_000) }
+        XCTAssertEqual(standIns?.packets.tagsOfRequests.count, count, line: line)
     }
 
     private func waitForPort(free: Bool, line: UInt = #line) {

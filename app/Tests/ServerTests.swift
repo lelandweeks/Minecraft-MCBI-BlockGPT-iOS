@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import UIKit
 
@@ -131,6 +132,28 @@ struct ServerStoreTests {
     }
 }
 
+struct PacketStoreTests {
+    private let file = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "packets.json")
+
+    @Test func keepsTheLastFile() throws {
+        let store = PacketStore(file: file, log: { Issue.record("\($0)") })
+        for packets in [#"{"revision": 2}"#, #"{"revision": 1}"#] {
+            store.save(packets)
+            #expect(try String(contentsOf: file, encoding: .utf8) == packets)
+        }
+    }
+
+    @Test func saysWhenItCantSave() throws {
+        let notAFolder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data().write(to: notAFolder)
+        let messages = Mutex<[String]>([])
+        let log: @Sendable (String) -> Void = { message in messages.withLock { $0.append(message) } }
+        PacketStore(file: notAFolder.appending(path: "packets.json"), log: log).save("new")
+        #expect(messages.withLock { $0.count } == 1)
+        #expect(messages.withLock { $0.first?.hasPrefix("Could not save the packets: ") } == true)
+    }
+}
+
 struct ResourceTests {
     @Test func fontsAreThere() {
         for font in [Geist.regular, .medium, .semibold, .bold, .extrabold, .mono] {
@@ -145,6 +168,22 @@ struct ResourceTests {
         #expect(names.contains("Go"))
         #expect(names.contains("github.com/pion/dtls/v3"))
         #expect(License.all.allSatisfy { $0.text.count > 500 })
+    }
+
+    @Test func privacyFileSaysNoTracking() throws {
+        let url = try #require(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let content = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let privacy = try #require(content as? [String: Any])
+        #expect(privacy["NSPrivacyTracking"] as? Bool == false)
+        #expect((privacy["NSPrivacyTrackingDomains"] as? [String])?.isEmpty == true)
+        let collected = try #require(privacy["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        #expect(collected.count == 1)
+        let data = try #require(collected.first)
+        #expect(data["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypeOtherDataTypes")
+        #expect(data["NSPrivacyCollectedDataTypeLinked"] as? Bool == true)
+        #expect(data["NSPrivacyCollectedDataTypeTracking"] as? Bool == false)
+        let purposes = data["NSPrivacyCollectedDataTypePurposes"] as? [String]
+        #expect(purposes == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
     }
 
     @Test func infoSaysWhatItShould() {

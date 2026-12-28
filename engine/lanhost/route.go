@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	// ForwarderURL is where the forwarder registers servers.
-	ForwarderURL = "https://register-join.mcbi.ai/v1/servers"
+	// ForwarderURL is where the forwarder registers servers and serves the packet file.
+	ForwarderURL = "https://register-join.mcbi.ai"
+	serversPath  = "/v1/servers"
 
 	forwarderPort = 443
 	// registrationAge is how long a hostname is used before the server is registered again. The
@@ -27,13 +28,17 @@ const (
 	registerTimeout = 20 * time.Second
 	// maxRegisterAnswer is chosen. The answer is one hostname.
 	maxRegisterAnswer = 4096
-	// The forwarder is asked whether it works each time a server that needs it is. A second try keeps
-	// one lost packet from hiding the servers. The timeout is chosen so that "Can't connect" shows
-	// within a minute.
+	// A second try keeps one lost packet from hiding the servers. The timeout is chosen so that "Can't
+	// connect" clears within a minute.
 	forwarderTimeout = 6 * time.Second
 	forwarderTries   = 2
-	// aliveAge lets servers that are asked at the same moment share one answer.
-	aliveAge = 2 * time.Second
+	// aliveAge is how long the answer that the forwarder works is used. Chosen: it is asked every 5
+	// minutes. The servers are asked every 30 seconds and a bit, so the tenth time has to be late enough.
+	// After any other answer the forwarder is asked again each time a server that needs it is.
+	aliveAge = 5*time.Minute - refreshInterval/2
+	// freshAge lets servers that are asked at the same moment share one answer. An answer for a new
+	// server is not older.
+	freshAge = 2 * time.Second
 )
 
 var forwarderHostname = regexp.MustCompile(`^[0-9a-f]{32}-join\.mcbi\.ai$`)
@@ -52,20 +57,25 @@ type router struct {
 	known map[string]registration // by host:port
 
 	aliveMu sync.Mutex // held while asking, so that the others wait for the answer
-	aliveAt time.Time  // when the forwarder last answered
+	aliveAt time.Time  // when the forwarder said that it works; zero after any other answer
+
+	// Replaced in tests.
+	aliveAge time.Duration
+	now      func() time.Time
 }
 
 func newRouter(registerURL string) *router {
-	return &router{registerURL: registerURL, known: map[string]registration{}}
+	return &router{registerURL: registerURL, known: map[string]registration{}, aliveAge: aliveAge, now: time.Now}
 }
 
 // target returns the address for a server that answered at url. It fails if the server needs the
-// forwarder and the forwarder does not work now, even if the hostname is known.
-func (r *router) target(ctx context.Context, cfg WorldConfig, url string) (WorldConfig, error) {
+// forwarder and the forwarder does not work now, even if the hostname is known. An answer of the forwarder
+// that is younger than maxAge counts as now.
+func (r *router) target(ctx context.Context, cfg WorldConfig, url string, maxAge time.Duration) (WorldConfig, error) {
 	if strings.HasPrefix(url, "https://") {
 		return cfg, nil
 	}
-	if err := r.alive(ctx); err != nil {
+	if err := r.alive(ctx, maxAge); err != nil {
 		return WorldConfig{}, err
 	}
 	key := net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port)))
@@ -89,19 +99,20 @@ func (r *router) target(ctx context.Context, cfg WorldConfig, url string) (World
 }
 
 // alive fails if the forwarder does not work now.
-func (r *router) alive(ctx context.Context) error {
+func (r *router) alive(ctx context.Context, maxAge time.Duration) error {
 	r.aliveMu.Lock()
 	defer r.aliveMu.Unlock()
-	if time.Since(r.aliveAt) < aliveAge {
+	if r.now().Sub(r.aliveAt) < maxAge {
 		return nil
 	}
 	var err error
 	for range forwarderTries {
 		if err = r.probe(ctx); err == nil {
-			r.aliveAt = time.Now()
+			r.aliveAt = r.now()
 			return nil
 		}
 	}
+	r.aliveAt = time.Time{}
 	return fmt.Errorf("forwarder: %w", err)
 }
 

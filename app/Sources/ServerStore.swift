@@ -31,7 +31,7 @@ struct ServerStore {
     }
 
     /// The error's text can hold a part of the file.
-    private static func code(of error: any Error) -> String {
+    static func code(of error: any Error) -> String {
         let error = error as NSError
         return "\(error.domain) \(error.code)"
     }

@@ -33,14 +33,25 @@ final class EngineRunner: ServerEngine {
     static let wifi = "en0"  // always Wi-Fi on an iPhone
     #endif
 
-    init(wifi: String = EngineRunner.wifi, forwarder: String = LanhostForwarderURL) {
+    init(
+        wifi: String = EngineRunner.wifi, forwarder: String = LanhostForwarderURL, packets: PacketStore = PacketStore()
+    ) {
         var error: NSError?
         guard let engine = LanhostNewEngine(LanhostModeDirect, wifi, forwarder, false, relay, &error) else {
-            // Without the engine the app can do nothing. It fails only for an unknown mode.
+            // Without the engine the app can do nothing. It fails only for an unknown mode or broken built-in packets.
             fatalError("The engine could not be made: \(String(describing: error))")
         }
         self.engine = engine
         relay.handler = { [weak self] in self?.onReport($0) }
+        engine.setPacketKeeper(PacketRelay(store: packets))
+        run { engine in
+            do {
+                try engine.useKeptPackets(packets.file.path)
+            } catch {
+                // The engine goes on with the built-in ones.
+                packets.log("Could not use the saved packets: \(ServerStore.code(of: error))")
+            }
+        }
     }
 
     func setServers(_ servers: [Server]) {
@@ -95,6 +106,17 @@ final class EngineRunner: ServerEngine {
 private struct SendableEngine: @unchecked Sendable {
     let value: LanhostEngine
     init(_ value: LanhostEngine) { self.value = value }
+}
+
+/// Saves the packet files that the engine gets, on the engine's thread.
+private final class PacketRelay: NSObject, LanhostPacketKeeperProtocol {
+    private let store: PacketStore
+    init(store: PacketStore) { self.store = store }
+
+    func keepPackets(_ file: String?) {
+        guard let file else { return }  // gomobile's type allows nil, but the engine always gives a file
+        store.save(file)
+    }
 }
 
 /// Passes the engine's reports to the main thread, in order. Unchecked is safe because its only state,

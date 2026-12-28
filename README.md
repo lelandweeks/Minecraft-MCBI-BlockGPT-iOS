@@ -3,7 +3,12 @@
 Join Bedrock Minecraft servers from a console. Save the server's address once, and after that just
 open the app: the server shows up in Minecraft on your console. No account, no ads.
 
+<table><tr><td>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/04-servers.png">
 <img src="docs/screenshots/light/04-servers.png" width="300" alt="The app's list of saved servers, each with its status">
+</picture>
+</td></tr></table>
 
 ## What you need
 
@@ -22,7 +27,12 @@ open the app: the server shows up in Minecraft on your console. No account, no a
 
 The app checks that the server answers before it saves it. To add another one, tap +.
 
+<table><tr><td>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/01-add.png">
 <img src="docs/screenshots/light/01-add.png" width="300" alt="The Join a server screen, with fields for the address and the port">
+</picture>
+</td></tr></table>
 
 ## Join on the console
 
@@ -59,13 +69,18 @@ While the app is open, it sends:
 - to each saved server, a request for its name, version and number of players
 - to the devices on your Wi-Fi, the name of each server in your list, with its Minecraft version, game
   mode and number of players, so that the console can list it
+- to mcbi.ai, each time you open the app with a saved server: a request for the packet file, which holds
+  what the app sends to the console. It says nothing about you, your servers or your iPhone, only which
+  packet file the app has. That way the app keeps working after a Minecraft update. The app saves the
+  file on your iPhone.
 - to mcbi.ai, only for servers without HTTPS: the server's address and port, and a check that joining
   works
 
 **Servers without HTTPS.** The console refuses to join these directly, so mcbi.ai passes the join on
 to the server. That includes the sign-in your console sends to the server. mcbi.ai does not store or
 log it. From mcbi.ai to the server it travels without encryption, because the server offers none. The
-game itself does not go through mcbi.ai. mcbi.ai keeps the server's address and port, and the date it
+game itself does not go through mcbi.ai. To limit how many joins one player can use up, mcbi.ai counts
+them for a day under a code made from the IP address, in memory only. mcbi.ai keeps the server's address and port, and the date it
 was last used, until nobody has used it for 90 days. A deleted server can stay in Cloudflare's backup
 for up to 30 more days.
 

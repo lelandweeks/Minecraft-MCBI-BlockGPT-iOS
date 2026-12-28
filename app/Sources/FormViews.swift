@@ -170,29 +170,52 @@ private struct Field: View {
     private static let minHeight: CGFloat = 52
     /// From the canvas, for text of 16 points.
     @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 22
+    /// The line of a field that stays on one line, for text of 16 points. Chosen: 1.5 times the text, as in other text.
+    @ScaledMetric(relativeTo: .body) private var singleLineHeight: CGFloat = 24
     /// Puts the text where the other fields have it. Measured on iOS 27, at the standard text size.
-    private var offset: CGFloat { text.isEmpty ? -1 : 2 / 3 }
+    private static let offset: CGFloat = 2 / 3
+    private var boxHeight: CGFloat { max(Self.minHeight, growsWithText ? lineHeight : singleLineHeight) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).geist(.semibold, 14).foregroundStyle(Color.ink).accessibilityHidden(true)
-            TextField(
-                label, text: $text, prompt: Text(prompt).foregroundStyle(Color.muted),
-                axis: growsWithText ? .vertical : .horizontal
-            )
-            .geist(isPort ? .mono : .medium, 16, lineHeight: growsWithText ? 22 / 16 : 1.5)
-            .foregroundStyle(Color.ink)
-            .tint(Color.action)
-            .offset(y: growsWithText ? offset : 0)
-            .accessibilityLabel(label)
-            .padding(.horizontal, isPort ? 12 : 14)
-            .padding(.vertical, growsWithText ? max(0, (Self.minHeight - lineHeight) / 2) : 0)
-            .frame(minHeight: Self.minHeight)
-            .overlay {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(hasError ? Color.bad : Color.edge, lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
+            // The clear prompt is only for VoiceOver.
+            field($text, prompt: Text(prompt).foregroundStyle(.clear))
+                .foregroundStyle(Color.ink)
+                .tint(Color.action)
+                .background(alignment: .topLeading) { if text.isEmpty, !prompt.isEmpty { example } }
+                .offset(y: growsWithText ? Self.offset : 0)
+                .accessibilityLabel(label)
+                // iOS 18 gives an empty field another height than one line of text.
+                .frame(height: growsWithText && text.isEmpty ? lineHeight : nil, alignment: .top)
+                .padding(.horizontal, isPort ? 12 : 14)
+                .padding(.vertical, growsWithText ? max(0, (Self.minHeight - lineHeight) / 2) : 0)
+                // Before iOS 26 a line is shorter than lineHeight, so a centered first line would move when a second
+                // one comes.
+                .frame(
+                    minHeight: boxHeight, maxHeight: growsWithText ? nil : boxHeight,
+                    alignment: growsWithText ? .top : .center
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(hasError ? Color.bad : Color.edge, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
         }
+    }
+
+    /// iOS draws a prompt at another height than typed text, and the difference changes with the text size. A field
+    /// that holds the prompt as its text has it where the typed text will be.
+    private var example: some View {
+        field(.constant(prompt), prompt: Text(""))
+            .lineLimit(1)
+            .foregroundStyle(Color.muted)
+            .disabled(true)
+            .accessibilityHidden(true)
+    }
+
+    private func field(_ text: Binding<String>, prompt: Text) -> some View {
+        TextField(label, text: text, prompt: prompt, axis: growsWithText ? .vertical : .horizontal)
+            .geist(isPort ? .mono : .medium, 16, lineHeight: growsWithText ? 22 / 16 : 1.5)
     }
 }
 
