@@ -37,7 +37,7 @@ final class ScreenTests: XCTestCase {
             shows: "Both are on the server’s site or Discord."),
         Canvas(
             name: "03-on-the-console", preview: preview("ready", screen: "nextstep"),
-            shows: "Your server is on the console"
+            shows: "Ready to play"
         ),
         Canvas(name: "04-servers", preview: preview("ready", "ready", "ready"), shows: "Blocky Bay, Ready"),
         Canvas(

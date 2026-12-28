@@ -46,7 +46,7 @@ struct ServerStore {
         }
     }
 
-    /// "Your server is on the console" shows once: it is due from the first added server until it was shown.
+    /// "Ready to play" shows once: it is due from the first added server until it was shown.
     enum NextStep: String { case due, shown }
 
     private var nextStepFile: URL { file.deletingLastPathComponent().appending(path: "next-step") }

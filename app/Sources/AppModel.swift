@@ -99,7 +99,7 @@ final class AppModel {
         offerNextStep()
     }
 
-    /// Shows "Your server is on the console" when it is due and a card has reached the network. The delay is
+    /// Shows "Ready to play" when it is due and a card has reached the network. The delay is
     /// for Apple's question, which can appear just after the first card and makes the app inactive.
     private func offerNextStep() {
         guard nextStep == .due, isActive, screen == .home, sheet == nil, report.status == .running, report.announced

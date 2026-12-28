@@ -311,7 +311,7 @@ struct AppModelTests {
         #expect(model.problem == nil)
     }
 
-    // MARK: Your server is on the console
+    // MARK: Ready to play
 
     @Test func nextStepShowsOnceAfterTheFirstServerIsAllowed() async throws {
         let model = model()

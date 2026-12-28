@@ -74,8 +74,8 @@ struct NextStepView: View {
     var body: some View {
         SheetPage {
             ConsolePicture(serverName: serverName)
-            SheetTitle(text: "Your server is on the console").padding(.top, 20)
-            Text("In Minecraft, open Play and pick it in Worlds.")
+            SheetTitle(text: "Ready to play").padding(.top, 20)
+            Text("Open Minecraft on the console and go to Play, then Worlds.")
                 .geist(.regular, 16, lineHeight: 1.4)
                 .foregroundStyle(Color.muted)
                 .padding(.top, 8)
