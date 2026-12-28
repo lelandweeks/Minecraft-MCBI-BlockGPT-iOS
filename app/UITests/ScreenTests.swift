@@ -80,12 +80,20 @@ final class ScreenTests: XCTestCase {
             keep(canvas.name, folder: folder)
             try audit(app, canvas.name)
             if canvas.name == "10-help" {
-                for link in ["Privacy", "Terms", "MCBI website"] { XCTAssertTrue(app.links[link].isHittable, link) }
+                for link in ["Privacy", "Terms", "MCBI website"] {
+                    XCTAssertTrue(webLink(link, in: app).isHittable, link)
+                }
                 app.buttons["Licenses"].tap()
                 XCTAssertTrue(app.navigationBars["Licenses"].waitForExistence(timeout: 5))
             }
             app.terminate()
         }
+    }
+
+    /// iOS 18 says that a link is a button, and iOS 27 says that it is a link. iOS 26 is not measured.
+    private func webLink(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        if #available(iOS 26, *) { return app.links[label] }
+        return app.buttons[label]
     }
 
     /// The box grows with the address, and the port stays as it is.
