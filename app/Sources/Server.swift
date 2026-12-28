@@ -34,6 +34,13 @@ struct Address: Equatable {
         self.port = number
     }
 
+    /// Whether a change to the text only put one line break into it, also in place of selected text.
+    static func isGoKey(from old: String, to new: String) -> Bool {
+        let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        return parts.count == 2 && parts[0].count + parts[1].count <= old.count && old.hasPrefix(parts[0])
+            && old.hasSuffix(parts[1])
+    }
+
     private static let notInHost = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
         .union(CharacterSet(charactersIn: "/\\?#@:%[]"))
 }

@@ -33,6 +33,9 @@ final class ScreenTests: XCTestCase {
     private static let canvas = [
         Canvas(name: "01-add", preview: form("add", ""), shows: "Both are on the server’s site or Discord."),
         Canvas(
+            name: "02-long-address", preview: form("add", "bedrock.sunnyvalleysurvival.example.net"),
+            shows: "Both are on the server’s site or Discord."),
+        Canvas(
             name: "03-on-the-console", preview: preview("ready", screen: "nextstep"),
             shows: "Your server is on the console"
         ),
@@ -76,6 +79,19 @@ final class ScreenTests: XCTestCase {
             }
             app.terminate()
         }
+    }
+
+    /// The box grows with the address, and the port stays as it is.
+    func testALongAddressIsShownWhole() {
+        let canvases = ["16-cant-add", "02-long-address"].compactMap { name in Self.canvas.first { $0.name == name } }
+        let forms = canvases.map { canvas in
+            let app = launch(canvas)
+            defer { app.terminate() }
+            return ["Server address", "Port"].map { app.descendants(matching: .any)[$0].frame }
+        }
+        XCTAssertGreaterThan(forms[1][0].height, forms[0][0].height)
+        XCTAssertEqual(forms[1][0].minY, forms[0][0].minY)
+        XCTAssertEqual(forms[1][1], forms[0][1])
     }
 
     /// Everything can still be reached at the largest text size.

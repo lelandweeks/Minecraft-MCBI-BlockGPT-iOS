@@ -83,11 +83,11 @@ final class LifecycleTests: XCTestCase {
 
     func testDoesNotSaveAWrongAddress() throws {
         try launch(servers: "[]")
-        type("localhost:1", into: "Server address")
-        app.buttons["Add server"].tap()
+        type("localhost:1\n", into: "Server address")  // the Go key
         let error = app.staticTexts["No answer from that server. Check the address and the port."]
         XCTAssertTrue(error.waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["Add server"].exists)
+        XCTAssertEqual(app.descendants(matching: .any)["Server address"].value as? String, "localhost")
         app.terminate()
         try launch(servers: nil)
         XCTAssertTrue(app.staticTexts["Join a server"].waitForExistence(timeout: 10))
@@ -95,7 +95,7 @@ final class LifecycleTests: XCTestCase {
     }
 
     private func type(_ text: String, into label: String) {
-        let field = app.textFields[label]
+        let field = app.descendants(matching: .any)[label]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText(text)

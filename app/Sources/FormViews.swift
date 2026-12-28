@@ -116,29 +116,45 @@ struct AddressFields: View {
         VStack(alignment: .leading, spacing: 12) {
             let layout =
                 typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 8))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
             layout {
                 Field(
-                    label: "Server address", text: $address, prompt: "play.example.com",
+                    label: "Server address", text: $address, prompt: "play.example.com", growsWithText: true,
                     hasError: model.error == .noAnswer
                 )
                 .keyboardType(.URL)
                 .textContentType(.URL)
                 .submitLabel(.go)
-                .onSubmit(submit)
                 Field(label: "Port", text: $port, isPort: true, hasError: model.error == .noAnswer)
                     .keyboardType(.numberPad)
                     .frame(width: typeSize.isAccessibilitySize ? nil : portWidth)
             }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .onChange(of: address) { model.clearError() }
+            .onChange(of: address, addressChanged)
             .onChange(of: port) { model.clearError() }
             if let error = model.error {
                 Text(error.text).geist(.regular, 14).foregroundStyle(Color.bad)
             } else if let hint {
                 Text(hint).geist(.regular, 14).foregroundStyle(Color.muted)
             }
+        }
+    }
+
+    /// In a field that can have several lines, iOS types a line break for the Go key.
+    private func addressChanged(from old: String, to new: String) {
+        guard new.contains(where: \.isNewline) else {
+            // Taking a line break out changes nothing for the player.
+            if !old.contains(where: \.isNewline) { model.clearError() }
+            return
+        }
+        if Address.isGoKey(from: old, to: new) {
+            address = old
+            submit()
+        } else {
+            address = new.filter { !$0.isNewline }
+            model.clearError()
         }
     }
 }
@@ -148,22 +164,34 @@ private struct Field: View {
     @Binding var text: String
     var prompt = ""
     var isPort = false
+    var growsWithText = false
     var hasError = false
+    /// From the canvas.
+    private static let minHeight: CGFloat = 52
+    /// From the canvas, for text of 16 points.
+    @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 22
+    /// Puts the text where the other fields have it. Measured on iOS 27, at the standard text size.
+    private var offset: CGFloat { text.isEmpty ? -1 : 2 / 3 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).geist(.semibold, 14).foregroundStyle(Color.ink).accessibilityHidden(true)
-            TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(Color.muted))
-                .geist(isPort ? .mono : .medium, 16)
-                .foregroundStyle(Color.ink)
-                .tint(Color.action)
-                .accessibilityLabel(label)
-                .padding(.horizontal, isPort ? 12 : 14)
-                .frame(minHeight: 52)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(hasError ? Color.bad : Color.edge, lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
+            TextField(
+                label, text: $text, prompt: Text(prompt).foregroundStyle(Color.muted),
+                axis: growsWithText ? .vertical : .horizontal
+            )
+            .geist(isPort ? .mono : .medium, 16, lineHeight: growsWithText ? 22 / 16 : 1.5)
+            .foregroundStyle(Color.ink)
+            .tint(Color.action)
+            .offset(y: growsWithText ? offset : 0)
+            .accessibilityLabel(label)
+            .padding(.horizontal, isPort ? 12 : 14)
+            .padding(.vertical, growsWithText ? max(0, (Self.minHeight - lineHeight) / 2) : 0)
+            .frame(minHeight: Self.minHeight)
+            .overlay {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(hasError ? Color.bad : Color.edge, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
         }
     }
 }

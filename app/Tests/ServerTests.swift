@@ -28,6 +28,17 @@ struct AddressTests {
     func refuses(address: String, port: String) {
         #expect(Address(address: address, port: port) == nil)
     }
+
+    @Test(arguments: [
+        ("a.example", "a.example\n", true), ("a.example", "a.ex\nample", true), ("", "\n", true),
+        ("a.example", "\n", true),  // with all of it selected
+        ("a.example", "a\nexample", true),
+        ("a.example", "a.example", false), ("a.example", "a.exampl", false),
+        ("", "a.example\n", false), ("", "a.\nexample", false), ("a", "a\n\n", false), ("a", "a\r\nb", false),
+    ])
+    func knowsTheGoKeyFromAPastedLineBreak(old: String, new: String, isGoKey: Bool) {
+        #expect(Address.isGoKey(from: old, to: new) == isGoKey)
+    }
 }
 
 struct ServerStoreTests {
