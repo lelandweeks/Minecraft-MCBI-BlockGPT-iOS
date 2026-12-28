@@ -3,7 +3,12 @@
 Join Bedrock Minecraft servers from a console. Save the server's address once, and after that just
 open the app: the server shows up in Minecraft on your console. No account, no ads.
 
+<table><tr><td>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/04-servers.png">
 <img src="docs/screenshots/light/04-servers.png" width="300" alt="The app's list of saved servers, each with its status">
+</picture>
+</td></tr></table>
 
 ## What you need
 
@@ -22,7 +27,12 @@ open the app: the server shows up in Minecraft on your console. No account, no a
 
 The app checks that the server answers before it saves it. To add another one, tap +.
 
+<table><tr><td>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/01-add.png">
 <img src="docs/screenshots/light/01-add.png" width="300" alt="The Join a server screen, with fields for the address and the port">
+</picture>
+</td></tr></table>
 
 ## Join on the console
 
