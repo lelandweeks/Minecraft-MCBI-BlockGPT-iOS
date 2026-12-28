@@ -121,6 +121,9 @@ final class ScreenTests: XCTestCase {
             case "06-several-servers": scroll(app, to: app.buttons["Mini games, Ready"])
             case "08-edit": scroll(app, to: app.buttons["Remove server"])
             case "03-on-the-console": scroll(app, to: app.buttons["Done"])
+            case "16-cant-add":
+                app.swipeUp()
+                try checkContrastOfWholeButton(app)
             default: break
             }
             app.terminate()
@@ -132,6 +135,16 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(element.isHittable, "can't be reached", line: line)
     }
 
+    private func isCutOff(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        element.frame.maxY > app.frame.maxY
+    }
+
+    /// The rest of the screen was checked before it was scrolled.
+    private func checkContrastOfWholeButton(_ app: XCUIApplication) throws {
+        XCTAssertFalse(isCutOff(app.buttons["Add server"], in: app))
+        try app.performAccessibilityAudit(for: .contrast) { $0.element?.label != "Add server" }
+    }
+
     private func audit(_ app: XCUIApplication, _ name: String) throws {
         try app.performAccessibilityAudit(for: [
             .contrast, .hitRegion, .elementDetection, .sufficientElementDescription, .trait,
@@ -139,6 +152,13 @@ final class ScreenTests: XCTestCase {
             print(
                 "AUDIT \(name) | \(issue.compactDescription) | \(issue.element?.label ?? "-") | \(issue.element?.frame ?? .zero)"
             )
+            // The contrast is 5.36 in light and 9.31 in dark, measured in screenshots, and 4.5 is enough. Apple's check
+            // is wrong while the screen's edge cuts the letters off. testLargestText checks the whole button.
+            if name == "16-cant-add", issue.auditType == .contrast, let button = issue.element,
+                button.label == "Add server", self.isCutOff(button, in: app)
+            {
+                return true
+            }
             // Hidden on purpose: the labels above the fields, because each field says its label, and the page
             // behind a sheet or dialog.
             return issue.auditType == .elementDetection
