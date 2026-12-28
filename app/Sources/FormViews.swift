@@ -187,7 +187,9 @@ private struct Field: View {
             .accessibilityLabel(label)
             .padding(.horizontal, isPort ? 12 : 14)
             .padding(.vertical, growsWithText ? max(0, (Self.minHeight - lineHeight) / 2) : 0)
-            .frame(minHeight: Self.minHeight)
+            // Before iOS 26 a line is shorter than lineHeight, so a centered first line would move when a second
+            // one comes.
+            .frame(minHeight: Self.minHeight, alignment: growsWithText ? .top : .center)
             .overlay {
                 RoundedRectangle(cornerRadius: 10).strokeBorder(hasError ? Color.bad : Color.edge, lineWidth: 1)
                     .allowsHitTesting(false)
