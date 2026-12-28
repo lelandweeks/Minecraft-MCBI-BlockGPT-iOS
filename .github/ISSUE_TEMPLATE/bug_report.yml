@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in the app does not work as it should.
+labels: ["bug"]
+body:
+  - type: input
+    id: ios-version
+    attributes:
+      label: iPhone and iOS version
+      placeholder: "iPhone 14 Pro, iOS 26.2"
+    validations:
+      required: true
+  - type: input
+    id: console
+    attributes:
+      label: Console and Minecraft version
+      description: Minecraft shows its version at the bottom of the title screen.
+      placeholder: "Nintendo Switch 2, 26.70"
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server address and port
+      description: Leave this out if the server is private.
+      placeholder: "play.example.com, 19132"
+  - type: input
+    id: status
+    attributes:
+      label: Status in the app
+      description: The word next to the server, such as Ready or Not answering.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you saw on the iPhone and on the console, and what you expected instead.
+    validations:
+      required: true
