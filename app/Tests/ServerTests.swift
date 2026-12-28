@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import UIKit
 
@@ -134,23 +135,22 @@ struct ServerStoreTests {
 struct PacketStoreTests {
     private let file = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "packets.json")
 
-    @Test func keepsTheLastFile() {
+    @Test func keepsTheLastFile() throws {
         let store = PacketStore(file: file, log: { Issue.record("\($0)") })
-        #expect(store.load() == nil)
-        store.save(#"{"revision": 2}"#)
-        #expect(store.load() == #"{"revision": 2}"#)
-        store.save(#"{"revision": 1}"#)
-        #expect(store.load() == #"{"revision": 1}"#)
+        for packets in [#"{"revision": 2}"#, #"{"revision": 1}"#] {
+            store.save(packets)
+            #expect(try String(contentsOf: file, encoding: .utf8) == packets)
+        }
     }
 
-    @Test func goesOnWithAFileThatItCantRead() throws {
-        var store = PacketStore(file: file, log: { #expect($0.hasPrefix("Could not read the packets: ")) })
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data([0xFF, 0xFE, 0xFF]).write(to: file)
-        #expect(store.load() == nil)
-        store.log = { Issue.record("\($0)") }
-        store.save("new")
-        #expect(store.load() == "new")
+    @Test func saysWhenItCantSave() throws {
+        let notAFolder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data().write(to: notAFolder)
+        let messages = Mutex<[String]>([])
+        let log: @Sendable (String) -> Void = { message in messages.withLock { $0.append(message) } }
+        PacketStore(file: notAFolder.appending(path: "packets.json"), log: log).save("new")
+        #expect(messages.withLock { $0.count } == 1)
+        #expect(messages.withLock { $0.first?.hasPrefix("Could not save the packets: ") } == true)
     }
 }
 

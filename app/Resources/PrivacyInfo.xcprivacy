@@ -26,6 +26,16 @@
 	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
+		<!-- fstat: the Go engine asks for the size of the saved packet file, which is in the app's container,
+		     when it reads it. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
 		<!-- mach_absolute_time is the clock of the Go engine, for its timers and timeouts. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>

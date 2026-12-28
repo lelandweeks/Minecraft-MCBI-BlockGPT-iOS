@@ -13,6 +13,8 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -226,21 +228,42 @@ func TestNewPacketsAreUsedAndKept(t *testing.T) {
 	}
 }
 
+func keptFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "packets.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestNoKeptPackets(t *testing.T) {
+	source, _ := newTestSource(t, http.NotFound)
+	engine := &Engine{packets: source}
+	folder := t.TempDir()
+	if err := engine.UseKeptPackets(filepath.Join(folder, "packets.json")); err != nil || source.current() != source.builtIn {
+		t.Errorf("without a file: %v", err)
+	}
+	if err := engine.UseKeptPackets(folder); err == nil || source.current() != source.builtIn {
+		t.Error("no error for a file that can't be read, or the packets changed")
+	}
+}
+
 func TestKeptPackets(t *testing.T) {
 	source, _ := newTestSource(t, http.NotFound)
 	engine := &Engine{packets: source}
-	if err := engine.UseKeptPackets(changedFile(t, 1000, "22")); err != nil || chunkRadius(source) != "22" {
+	if err := engine.UseKeptPackets(keptFile(t, changedFile(t, 1000, "22"))); err != nil || chunkRadius(source) != "22" {
 		t.Errorf("kept file not used: %v", err)
 	}
-	for _, broken := range []string{"", "{}", strings.Replace(changedFile(t, 1001, "24"), `"format":1`, `"format":2`, 1)} {
+	for _, broken := range []string{"", "{}", "\xff\xfe\xff", strings.Replace(changedFile(t, 1001, "24"), `"format":1`, `"format":2`, 1)} {
 		source, _ := newTestSource(t, http.NotFound)
 		engine := &Engine{packets: source}
-		if err := engine.UseKeptPackets(broken); err == nil || source.current() != source.builtIn {
+		if err := engine.UseKeptPackets(keptFile(t, broken)); err == nil || source.current() != source.builtIn {
 			t.Errorf("used %.20q", broken)
 		}
 	}
 	source.builtIn = parseFile(t, changedFile(t, 1001, "26"))
-	if err := engine.UseKeptPackets(changedFile(t, 1000, "22")); err != nil || chunkRadius(source) != "26" {
+	if err := engine.UseKeptPackets(keptFile(t, changedFile(t, 1000, "22"))); err != nil || chunkRadius(source) != "26" {
 		t.Errorf("the built-in file has a higher revision and is not used: %v", err)
 	}
 }

@@ -45,9 +45,8 @@ final class EngineRunner: ServerEngine {
         relay.handler = { [weak self] in self?.onReport($0) }
         engine.setPacketKeeper(PacketRelay(store: packets))
         run { engine in
-            guard let kept = packets.load() else { return }
             do {
-                try engine.useKeptPackets(kept)
+                try engine.useKeptPackets(packets.file.path)
             } catch {
                 // The engine goes on with the built-in ones.
                 packets.log("Could not use the saved packets: \(ServerStore.code(of: error))")

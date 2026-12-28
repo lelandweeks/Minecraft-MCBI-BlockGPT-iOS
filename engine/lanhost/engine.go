@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -141,9 +142,19 @@ func (e *Engine) SetTestTransfer(addr string) error {
 // SetPacketKeeper sets who keeps a new packet file. It must be called before Start.
 func (e *Engine) SetPacketKeeper(keeper PacketKeeper) { e.packets.keeper = keeper }
 
-// UseKeptPackets uses the packet file that was kept last, unless the built-in one has a higher
-// revision. It fails if the file can't be used, and the engine goes on with the one it has.
-func (e *Engine) UseKeptPackets(file string) error { return e.packets.use([]byte(file)) }
+// UseKeptPackets reads the packet file that was kept last at path and uses it, unless the built-in one
+// has a higher revision. Without a file it does nothing. It fails if the file can't be used, and the
+// engine goes on with the one it has.
+func (e *Engine) UseKeptPackets(path string) error {
+	content, err := os.ReadFile(path) //nolint:gosec // the app's file, not a path from outside
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the kept packets: %w", err)
+	}
+	return e.packets.use(content)
+}
 
 // CheckResult is what Check finds out about a server.
 type CheckResult struct {
