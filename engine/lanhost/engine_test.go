@@ -765,7 +765,7 @@ func TestJoiningEnds(t *testing.T) {
 	if s, _, _ := w.state(); s != serverJoining {
 		t.Error(s)
 	}
-	w.joined = time.Now().Add(-joiningTime)
+	w.joined = time.Now().Add(-10 * time.Second)
 	if s, _, _ := w.state(); s != serverReady {
 		t.Error(s)
 	}

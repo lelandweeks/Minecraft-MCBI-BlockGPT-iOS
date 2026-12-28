@@ -28,7 +28,7 @@ This file says how the parts behave. `docs/screenshots` shows every screen, and 
 | Status | When |
 |---|---|
 | Ready | it answered and is announced |
-| Joining | for 60 seconds after a Transfer packet was sent |
+| Joining | for 10 seconds after a Transfer packet was sent |
 | Waiting | before its first answer, and while Wi-Fi or Local Network is off |
 | Not answering | it did not answer. It is asked again every 30 seconds and does not stop the others |
 | Can't connect | it answers, but needs the forwarder, and the forwarder is down, has reached its daily limit or did not take it. The forwarder is asked again every 30 seconds, so the status is right within a minute, both ways |

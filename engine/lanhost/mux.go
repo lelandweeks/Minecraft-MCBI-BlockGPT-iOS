@@ -171,7 +171,7 @@ const (
 
 // joiningTime is how long a server stays in the joining state after the Transfer packet. Chosen: the
 // iPhone can't see when the console is in.
-var joiningTime = 60 * time.Second
+var joiningTime = 10 * time.Second
 
 // world is one announced server.
 type world struct {
