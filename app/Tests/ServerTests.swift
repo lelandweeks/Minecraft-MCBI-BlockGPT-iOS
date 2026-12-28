@@ -170,6 +170,22 @@ struct ResourceTests {
         #expect(License.all.allSatisfy { $0.text.count > 500 })
     }
 
+    @Test func privacyFileSaysNoTracking() throws {
+        let url = try #require(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let content = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let privacy = try #require(content as? [String: Any])
+        #expect(privacy["NSPrivacyTracking"] as? Bool == false)
+        #expect((privacy["NSPrivacyTrackingDomains"] as? [String])?.isEmpty == true)
+        let collected = try #require(privacy["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        #expect(collected.count == 1)
+        let data = try #require(collected.first)
+        #expect(data["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypeOtherDataTypes")
+        #expect(data["NSPrivacyCollectedDataTypeLinked"] as? Bool == true)
+        #expect(data["NSPrivacyCollectedDataTypeTracking"] as? Bool == false)
+        let purposes = data["NSPrivacyCollectedDataTypePurposes"] as? [String]
+        #expect(purposes == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+    }
+
     @Test func infoSaysWhatItShould() {
         let info = Bundle.main.infoDictionary ?? [:]
         #expect(Bundle.main.bundleIdentifier == "ai.mcbi.app")
