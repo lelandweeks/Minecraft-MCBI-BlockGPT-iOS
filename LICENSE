@@ -1,0 +1,20 @@
+Copyright (c) 2026 Leland Weeks. All rights reserved.
+
+This source code is public so that anyone can read it and check what the app does.
+
+You may:
+
+- read the code
+- view and fork this repository on GitHub, as GitHub's Terms of Service allow
+- build the app from unchanged code for your own use
+
+You may not do anything else with it without written permission. That includes copying it into other
+projects, changing it and sharing the result, and publishing or selling the app or any version of it.
+
+Some parts were made by others and keep their own licenses. They are listed in
+engine/THIRD_PARTY_NOTICES.md and in the app under Help > Licenses. The engine is based on
+NetherNetProxy, Copyright (c) 2026 FlowLabsWorks, under the MIT License in engine/LICENSE. This
+license does not limit what those licenses allow.
+
+The software is provided as is, without warranty of any kind. The copyright holder is not liable for
+any claim or damage that comes from it or its use.
