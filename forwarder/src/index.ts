@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import { cleanHost, findAddress } from "./address.ts";
 import type { ServerAnswer } from "./http.ts";
 import { ask } from "./http.ts";
+import { servePackets } from "./packets.ts";
 import { gameHeaders, readBody } from "./request.ts";
 
 export { Registry } from "./registry.ts";
@@ -246,7 +247,7 @@ export default {
 			return refuse(404);
 		}
 		if (url.hostname === registerHost) {
-			return register(request, env, url);
+			return url.pathname === "/v1/packets" ? servePackets(request) : register(request, env, url);
 		}
 		const [, id] = serverHost.exec(url.hostname) ?? [];
 		return id === undefined ? refuse(404) : forward(request, env, url, id);

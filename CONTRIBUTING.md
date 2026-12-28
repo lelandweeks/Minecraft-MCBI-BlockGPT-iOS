@@ -107,6 +107,19 @@ npx cf workers deployments create --worker mcbi-join --strategy percentage \
 
 The registered servers, the hostnames and the route stay as they are.
 
+### Publish a packet file
+
+The packet file is `engine/internal/packets/packets.json`, and
+[engine/docs/UPDATING.md](engine/docs/UPDATING.md) says how to change it.
+
+1. Change the file and raise its `revision`. A test of the engine and one of the forwarder refuse a
+   file that the app would refuse.
+2. Try it on a console, and merge it.
+3. Deploy the forwarder. This has to show the new revision:
+   `curl https://register-join.mcbi.ai/v1/packets`
+
+To undo it, put the previous version of the forwarder back, as in "Undo a deploy".
+
 ### Turn it off, or refuse a host
 
 In `cloudflare.config.ts`, set `ENABLED` to `"false"`, or add the host or address to `BLOCKED_HOSTS`.

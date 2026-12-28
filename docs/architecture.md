@@ -6,7 +6,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 |---|---|---|---|
 | App | `app/` | Swift, SwiftUI | Keeps the list of servers, shows their status, and starts and stops the engine |
 | Engine | `engine/` | Go, built into the app by gomobile | Shows each server on the local network, and sends a console that joins one on to the real server |
-| Forwarder | `forwarder/` | TypeScript, a Cloudflare Worker | Gives a server without HTTPS an HTTPS address, and passes the two requests of a join on to it |
+| Forwarder | `forwarder/` | TypeScript, a Cloudflare Worker | Gives a server without HTTPS an HTTPS address, passes the two requests of a join on to it, and serves the packet file |
 
 ## How a join runs
 
@@ -35,6 +35,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 ## Forwarder
 
 - It shares no code with the app. The two agree only on the requests in `docs/requirements.md`.
+- It serves the engine's packet file as it is. A test refuses a file that the app would refuse.
 - It never stores or logs a player's sign-in, request or address.
 - It registers only a server that answers like a Minecraft server, and checks that again before it passes a sign-in on. It connects only to the public address that it has checked. `src/address.ts` decides which hosts are allowed.
 - It passes on only the two requests of a join, and no game traffic.

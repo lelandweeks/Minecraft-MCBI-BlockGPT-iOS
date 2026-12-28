@@ -18,12 +18,15 @@ type testFile struct {
 	Sets     []testSet `json:"sets"`
 }
 
-func builtInFile(t *testing.T) testFile {
+// firstSets returns the built-in file with the sets for 2225 and 2259 only, so that these tests stay the
+// same when a set is added.
+func firstSets(t *testing.T) testFile {
 	t.Helper()
 	var file testFile
 	if err := json.Unmarshal(BuiltIn(), &file); err != nil {
 		t.Fatal(err)
 	}
+	file.Sets = file.Sets[:2]
 	return file
 }
 
@@ -36,8 +39,14 @@ func encode(t *testing.T, file testFile) []byte {
 	return data
 }
 
+func TestBuiltInFileIsValid(t *testing.T) {
+	if _, err := Parse(BuiltIn()); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestEachProtocolGetsItsSet(t *testing.T) {
-	file, err := Parse(BuiltIn())
+	file, err := Parse(encode(t, firstSets(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +58,7 @@ func TestEachProtocolGetsItsSet(t *testing.T) {
 }
 
 func TestAThirdSet(t *testing.T) {
-	raw := builtInFile(t)
+	raw := firstSets(t)
 	third := testSet{Protocol: 2300, Packets: maps.Clone(raw.Sets[1].Packets)}
 	third.Packets[VoxelShapes] = "0102"
 	raw.Sets = append([]testSet{third}, raw.Sets...) // the order in the file does not matter
@@ -95,7 +104,7 @@ func TestParseRefuses(t *testing.T) {
 		"an address in Transfer":         func(f *testFile) { f.Sets[1].Packets[TransferEnd] = "0b6578616d706c652e636f6dbc4a000000" },
 		"a setting in the older set too": func(f *testFile) { f.Sets[0].Packets[TransferEnd] = "0001" },
 	} {
-		file := builtInFile(t)
+		file := firstSets(t)
 		change(&file)
 		if _, err := Parse(encode(t, file)); err == nil {
 			t.Errorf("accepted %s", name)
@@ -110,7 +119,7 @@ func TestParseRefuses(t *testing.T) {
 }
 
 func TestParseAcceptsTheLargestPacket(t *testing.T) {
-	file := builtInFile(t)
+	file := firstSets(t)
 	file.Sets[1].Packets[ItemRegistry] = strings.Repeat("00", maxPacketSize)
 	if _, err := Parse(encode(t, file)); err != nil {
 		t.Error(err)

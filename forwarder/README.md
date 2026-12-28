@@ -11,11 +11,16 @@ curl https://register-join.mcbi.ai/v1/servers -H 'content-type: application/json
 	-d '{"host": "play.example.com", "port": 19132}'
 ```
 
+It also serves the packet file, `../engine/internal/packets/packets.json`, at
+`https://register-join.mcbi.ai/v1/packets`, so that new packets need no App Store update. The file goes
+into the Worker when it is built.
+
 What it accepts, limits and stores is in `../docs/requirements.md`.
 
 | File              | Holds                                                               |
 | ----------------- | ------------------------------------------------------------------- |
 | `src/index.ts`    | registering, forwarding, and what is passed on                      |
+| `src/packets.ts`  | the packet file                                                     |
 | `src/request.ts`  | what is taken from the console's request                            |
 | `src/address.ts`  | which hosts and addresses are allowed                               |
 | `src/http.ts`     | the request to the server, over a TCP socket to the checked address |
