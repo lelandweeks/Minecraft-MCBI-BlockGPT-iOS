@@ -118,11 +118,6 @@ struct HelpView: View {
             .geist(.regular, 15)
             .foregroundStyle(Color.muted)
             .padding(.top, 8)
-            heading("Which servers work?")
-            Text("Any server that takes Bedrock players. Java servers need Geyser.")
-                .geist(.regular, 15)
-                .foregroundStyle(Color.muted)
-                .padding(.top, 8)
             Rule().padding(.top, 24).padding(.bottom, 8)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 24) { links }
