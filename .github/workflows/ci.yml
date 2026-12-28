@@ -1,0 +1,168 @@
+name: ci
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request or branch cancels the older run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.27.5'
+  # Go must not download another version by itself.
+  GOTOOLCHAIN: local
+
+# The time limits are about three times what a normal run takes.
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: setup go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: engine/go.sum
+      - name: download golangci-lint
+        env:
+          VERSION: 2.16.0
+          SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+        run: |
+          name="golangci-lint-$VERSION-linux-amd64"
+          ../.github/scripts/download.sh \
+            "https://github.com/golangci/golangci-lint/releases/download/v$VERSION/$name.tar.gz" \
+            "$SHA256" "$RUNNER_TEMP/golangci-lint.tar.gz"
+          tar -xzf "$RUNNER_TEMP/golangci-lint.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: download modules
+        env:
+          GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0
+        run: |
+          for attempt in 1 2 3; do
+            go mod download && go install "$GOVULNCHECK" && exit 0
+            echo "download failed, attempt $attempt of 3"
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: check formatting and lint
+        run: golangci-lint run ./...
+      - name: check for known vulnerabilities
+        run: govulncheck ./...
+      - name: test
+        run: go test -race ./...
+
+  forwarder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: forwarder
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.1
+          cache: npm
+          cache-dependency-path: forwarder/package-lock.json
+      - name: install packages
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && exit 0
+            echo "download failed, attempt $attempt of 3"
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: check formatting, lint and types
+        run: npm run check
+      - name: test
+        run: npm test
+
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: select xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.3.app
+          xcodebuild -version
+      - name: setup go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: engine/go.sum
+      - name: download swiftlint and xcodegen
+        env:
+          SWIFTLINT_VERSION: 0.65.1
+          SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+          XCODEGEN_VERSION: 2.49.1
+          XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          ../.github/scripts/download.sh \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip" \
+            "$SWIFTLINT_SHA256" "$RUNNER_TEMP/swiftlint.zip"
+          ../.github/scripts/download.sh \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip" \
+            "$XCODEGEN_SHA256" "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: download modules
+        working-directory: engine
+        run: |
+          for attempt in 1 2 3; do
+            go mod download && exit 0
+            echo "download failed, attempt $attempt of 3"
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: check formatting
+        run: swift format lint --strict --recursive Sources Tests UITests icon.swift
+      - name: lint
+        working-directory: .
+        run: swiftlint lint --strict
+      - name: build the framework and the project
+        run: ./setup.sh
+      - name: build for a device, without signing
+        run: >
+          xcodebuild build -project MCBI.xcodeproj -scheme MCBI -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device"
+          CODE_SIGNING_ALLOWED=NO
+      - name: run the unit and lifecycle tests
+        run: >
+          xcodebuild test -project MCBI.xcodeproj -scheme MCBI
+          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -only-testing:MCBITests -only-testing:MCBIUITests/LifecycleTests
+          -derivedDataPath "$RUNNER_TEMP/simulator" -resultBundlePath "$RUNNER_TEMP/tests.xcresult"
+      # The result bundle holds the screenshots and the logs of the tests and of the app.
+      - name: keep the screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-tests
+          path: ${{ runner.temp }}/tests.xcresult
+          if-no-files-found: ignore
