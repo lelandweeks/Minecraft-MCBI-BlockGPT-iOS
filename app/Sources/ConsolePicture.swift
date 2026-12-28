@@ -3,7 +3,8 @@ import SwiftUI
 /// A drawing of Minecraft's Worlds tab with the player's server in it. It is a picture, so its text and
 /// colors stay the same at every text size, in light and in dark.
 struct ConsolePicture: View {
-    let serverName: String
+    /// Nil if no server is saved yet.
+    let serverName: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,7 +30,7 @@ struct ConsolePicture: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(
-            "Minecraft on the console. The Worlds tab is open, and \(serverName) is at the top with a blue LAN world label."
+            "Minecraft on the console. The Worlds tab is open, and \(serverName ?? "your server") is at the top with a blue LAN world label."
         )
     }
 
@@ -56,7 +57,8 @@ struct ConsolePicture: View {
         HStack(spacing: 10) {
             Landscape().frame(width: 60, height: 40).clipShape(.rect(cornerRadius: 4))
             VStack(alignment: .leading, spacing: 5) {
-                Text(serverName).geist(.semibold, 14, lineHeight: 1.2).foregroundStyle(.white).lineLimit(1)
+                Text(serverName ?? "Server name").geist(.semibold, 14, lineHeight: 1.2).foregroundStyle(.white)
+                    .lineLimit(1)
                 Text("LAN world")
                     .geist(.semibold, 11, lineHeight: 1.3)
                     .foregroundStyle(Color.labelText)

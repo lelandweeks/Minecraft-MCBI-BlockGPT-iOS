@@ -48,7 +48,8 @@ final class ScreenTests: XCTestCase {
         Canvas(name: "08-edit", preview: preview("ready", screen: "edit"), shows: "Edit server"),
         Canvas(
             name: "09-remove", preview: preview("ready", screen: "remove"), shows: "It stops showing on the console."),
-        Canvas(name: "10-help", preview: preview("ready", screen: "help"), shows: "Find the server on the console"),
+        Canvas(
+            name: "10-help", preview: preview("ready", screen: "help"), shows: consolePicture("Blocky Bay")),
         Canvas(name: "11-no-wifi", preview: preview(status: "no-wifi", "ready"), shows: "No Wi-Fi"),
         Canvas(
             name: "12-local-network-off", preview: preview(status: "local-network-off", "ready"),
@@ -62,7 +63,13 @@ final class ScreenTests: XCTestCase {
         Canvas(
             name: "16-cant-add", preview: form("addnotforwarded", "play.example.com"),
             shows: "Servers can't be added right now. Try again later."),
+        Canvas(name: "17-help-without-a-server", preview: form("help", ""), shows: consolePicture("your server")),
     ]
+
+    /// What VoiceOver says for the picture of the Worlds tab.
+    private static func consolePicture(_ server: String) -> String {
+        "Minecraft on the console. The Worlds tab is open, and \(server) is at the top with a blue LAN world label."
+    }
 
     override func setUp() async throws { continueAfterFailure = true }
 
@@ -103,6 +110,10 @@ final class ScreenTests: XCTestCase {
             try audit(app, canvas.name)
             switch canvas.name {
             case "10-help":
+                for words in ["Use the same Wi-Fi, not guest", "Leave Worlds and come back", "Restart Minecraft"] {
+                    scroll(app, to: app.staticTexts[words])
+                }
+                keep("10-help-not-there", folder: "largest-text")
                 scroll(
                     app,
                     to: app.staticTexts[
@@ -132,7 +143,7 @@ final class ScreenTests: XCTestCase {
             // behind a sheet or dialog.
             return issue.auditType == .elementDetection
                 && (app.textFields.firstMatch.exists
-                    || ["03-on-the-console", "09-remove", "10-help"].contains(name))
+                    || ["03-on-the-console", "09-remove", "10-help", "17-help-without-a-server"].contains(name))
         }
     }
 

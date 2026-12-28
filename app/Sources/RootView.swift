@@ -13,8 +13,8 @@ struct RootView: View {
         }
         .sheet(item: Bindable(model).sheet) { sheet in
             switch sheet {
-            case .help: HelpView()
-            case .nextStep: NextStepView(serverName: model.servers.first?.name ?? "")
+            case .help: HelpView(serverName: model.servers.first?.name)
+            case .nextStep: NextStepView(serverName: model.servers.first?.name)
             }
         }
         .onChange(of: model.screen) { AccessibilityNotification.ScreenChanged().post() }

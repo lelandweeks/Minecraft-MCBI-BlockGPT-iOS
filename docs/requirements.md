@@ -1,6 +1,6 @@
 # Requirements
 
-MCBI is an iPhone app that makes any Bedrock-ready Minecraft server appear on a console, under Play > Worlds with a blue "LAN world" label. The player adds a server once, names it, and from then on only opens the app. It was built and tested for a Nintendo Switch 2 on Minecraft Bedrock 26.70.
+MCBI is an iPhone app that makes any Bedrock-ready Minecraft server appear on a console, under Play > Worlds with a blue "LAN world" label. The player adds a server once, and from then on only opens the app. It was built and tested for a Nintendo Switch 2 on Minecraft Bedrock 26.70.
 
 This file says how the parts behave. `docs/screenshots` shows every screen, and `docs/architecture.md` says how the parts fit together.
 
@@ -35,7 +35,7 @@ This file says how the parts behave. `docs/screenshots` shows every screen, and 
 
 - **No Wi-Fi** and **Local Network is off** are a card above the list.
 - **Ready to play** shows once, with a picture of the Worlds tab that has the server's name in it: after the first server was added and a card could be sent, which means that Local Network is allowed. It never shows again.
-- **Help** is a sheet behind the ? button. Privacy, Terms, Licenses, mcbi.ai and the disclaimer are at its end.
+- **Help** is a sheet behind the ? button. It shows the same picture with the first server's name, or "Server name" if none is saved, and then three things to try, each with a small picture: the same Wi-Fi, leaving the Worlds tab and coming back, and restarting Minecraft. At the accessibility text sizes these are below each other. Privacy, Terms, Licenses, mcbi.ai and the disclaimer are at its end.
 - The question about Local Network comes from Apple. The app draws none.
 
 ### Look

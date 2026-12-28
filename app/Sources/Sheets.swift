@@ -1,44 +1,15 @@
 import SwiftUI
 
-/// Where servers are on the console.
-private struct ConsolePath: View {
-    private static let steps = ["Play", "Worlds"]
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { items }
-            VStack(alignment: .leading, spacing: 4) { items }
-        }
-        .foregroundStyle(Color.ink)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.steps.joined(separator: ", "))
-    }
-
-    private var items: some View {
-        ForEach(Self.steps, id: \.self) { step in
-            HStack(spacing: 8) {
-                if step != Self.steps.first { LineIcon.forward.foregroundStyle(Color.mark) }
-                Text(step).geist(.semibold, 17, lineHeight: 1.3, tracking: -0.02).fixedSize()
-            }
-        }
-    }
-}
-
-private struct LabelNote: View {
-    var body: some View {
-        Text("Servers have a blue “LAN world” label.").geist(.regular, 15).foregroundStyle(Color.muted)
-    }
-}
-
 /// A sheet as high as its content, or as the screen. It scrolls if there is more.
-private struct SheetPage<Content: View>: View {
+struct SheetPage<Content: View>: View {
+    static var margin: CGFloat { 24 }
     @ViewBuilder let content: Content
     @State private var height: CGFloat = 400
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Self.margin)
                 .padding(.top, 24)
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,7 +39,7 @@ private struct SheetTitle: View {
 
 /// Shown once, after the first server.
 struct NextStepView: View {
-    let serverName: String
+    let serverName: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -85,14 +56,9 @@ struct NextStepView: View {
 }
 
 struct HelpView: View {
+    let serverName: String?
     @Environment(\.dismiss) private var dismiss
     @State private var showsLicenses = false
-
-    private static let notThere = [
-        "Use the same Wi-Fi for the iPhone and the console. Guest Wi-Fi won’t work.",
-        "Leave the Worlds tab and open it again.",
-        "Close Minecraft on the console and reopen it.",
-    ]
 
     var body: some View {
         SheetPage {
@@ -103,21 +69,14 @@ struct HelpView: View {
                     .padding(.vertical, -8)
                     .padding(.trailing, -12)
             }
-            heading("Find the server on the console")
-            ConsolePath().padding(.top, 8)
-            LabelNote().padding(.top, 8)
-            heading("Not there?")
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Self.notThere, id: \.self) { item in
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text("•").frame(width: 18, alignment: .leading).accessibilityHidden(true)
-                        Text(item)
-                    }
-                }
-            }
-            .geist(.regular, 15)
-            .foregroundStyle(Color.muted)
-            .padding(.top, 8)
+            heading("On the console").padding(.top, 20)
+            Text("Go to Play, then Worlds.")
+                .geist(.regular, 15, lineHeight: 1.4)
+                .foregroundStyle(Color.muted)
+                .padding(.top, 4)
+            ConsolePicture(serverName: serverName).padding(.top, 12)
+            heading("Not there?").padding(.top, 24)
+            NotThereSteps().padding(.top, 12)
             Rule().padding(.top, 24).padding(.bottom, 8)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 24) { links }
@@ -136,7 +95,6 @@ struct HelpView: View {
             .geist(.semibold, 17, lineHeight: 1.3, tracking: -0.02)
             .foregroundStyle(Color.ink)
             .accessibilityAddTraits(.isHeader)
-            .padding(.top, 24)
     }
 
     @ViewBuilder private var links: some View {
