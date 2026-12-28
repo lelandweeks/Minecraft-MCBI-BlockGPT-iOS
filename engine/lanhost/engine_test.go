@@ -219,6 +219,9 @@ func startEngine(t *testing.T, mode string, push bool, setup ...func(*Engine)) (
 		t.Fatal(err)
 	}
 	testForwarder(t, e.router)
+	noPackets := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(noPackets.Close)
+	e.packets.url = noPackets.URL
 	cfg := testServer(t, httptest.NewServer(http.HandlerFunc(joinHandler)))
 	if err := e.SetServers(listJSON(t, server{"a", "My server", cfg.Host, cfg.Port})); err != nil {
 		t.Fatal(err)
@@ -309,22 +312,23 @@ func TestDirectJoin(t *testing.T) {
 	t.Parallel()
 	t.Run("forwarder", func(t *testing.T) { // the test server has no HTTPS
 		t.Parallel()
-		testJoin(t, "")
+		joinWith(t, "")
 	})
 	t.Run("test transfer", func(t *testing.T) {
 		t.Parallel()
-		testJoin(t, "tunnel.example:443")
+		joinWith(t, "tunnel.example:443")
 	})
 }
 
-func testJoin(t *testing.T, transfer string) {
-	e, status, c := startEngine(t, ModeDirect, true, func(e *Engine) {
+func joinWith(t *testing.T, transfer string, setup ...func(*Engine)) {
+	t.Helper()
+	e, status, c := startEngine(t, ModeDirect, true, append(setup, func(e *Engine) {
 		if transfer != "" {
 			if err := e.SetTestTransfer(transfer); err != nil {
 				t.Fatal(err)
 			}
 		}
-	})
+	})...)
 	target := WorldConfig{Host: testHostname, Port: forwarderPort}
 	if transfer != "" {
 		target = WorldConfig{Host: "tunnel.example", Port: 443}
@@ -776,7 +780,8 @@ func TestNewEngine(t *testing.T) {
 		t.Error("accepted an unknown mode")
 	}
 	e, err := NewEngine(ModeDirect, "", ForwarderURL, false, nil)
-	if err != nil || e.bind != ":7551" || e.router.registerURL != ForwarderURL {
+	if err != nil || e.bind != ":7551" || e.router.registerURL != ForwarderURL+"/v1/servers" ||
+		e.packets.url != ForwarderURL+"/v1/packets" {
 		t.Errorf("%+v %v", e, err)
 	}
 }

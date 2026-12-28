@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	// ForwarderURL is where the forwarder registers servers.
-	ForwarderURL = "https://register-join.mcbi.ai/v1/servers"
+	// ForwarderURL is where the forwarder registers servers and serves the packet file.
+	ForwarderURL = "https://register-join.mcbi.ai"
+	serversPath  = "/v1/servers"
 
 	forwarderPort = 443
 	// registrationAge is how long a hostname is used before the server is registered again. The

@@ -118,7 +118,13 @@ The packet file is `engine/internal/packets/packets.json`, and
 3. Deploy the forwarder. This has to show the new revision:
    `curl https://register-join.mcbi.ai/v1/packets`
 
-To undo it, put the previous version of the forwarder back, as in "Undo a deploy".
+Players get it the next time they open the app.
+
+To undo it, put the previous version of the forwarder back, as in "Undo a deploy". The app takes the
+previous file also with its lower revision.
+
+That does not undo a file that is built into a released app, because the built-in file wins over one with
+a lower revision. A bad file in a released app needs a corrected file with a higher revision.
 
 ### Turn it off, or refuse a host
 

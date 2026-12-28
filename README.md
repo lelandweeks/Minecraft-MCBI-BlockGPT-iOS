@@ -59,6 +59,10 @@ While the app is open, it sends:
 - to each saved server, a request for its name, version and number of players
 - to the devices on your Wi-Fi, the name of each server in your list, with its Minecraft version, game
   mode and number of players, so that the console can list it
+- to mcbi.ai, each time you open the app with a saved server: a request for the packet file, which holds
+  what the app sends to the console. It says nothing about you, your servers or your iPhone, only which
+  packet file the app has. That way the app keeps working after a Minecraft update. The app saves the
+  file on your iPhone.
 - to mcbi.ai, only for servers without HTTPS: the server's address and port, and a check that joining
   works
 

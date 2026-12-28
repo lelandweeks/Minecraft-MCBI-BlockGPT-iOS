@@ -12,16 +12,19 @@ final class StandIns: Sendable {
 
     let port: Int
     private let listener: NWListener
+    let packets: PacketFileStandIn
 
-    var forwarder: String { "http://127.0.0.1:\(port)/v1/servers" }
+    var forwarder: String { "http://127.0.0.1:\(port)" }
 
     init() async throws {
+        let packets = try PacketFileStandIn()
+        self.packets = packets
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
-            Self.read(connection, Data())
+            Self.read(connection, Data(), packets)
         }
         port = try await withCheckedThrowingContinuation { continuation in
             listener.stateUpdateHandler = { state in
@@ -42,25 +45,28 @@ final class StandIns: Sendable {
 
     func stop() { listener.cancel() }
 
-    private static func read(_ connection: NWConnection, _ received: Data) {
+    private static func read(_ connection: NWConnection, _ received: Data, _ packets: PacketFileStandIn) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: largestRequest) { data, _, isComplete, error in
             let received = received + (data ?? Data())
             if received.first == firstByteOfTLS { return connection.cancel() }
-            if let answer = answer(to: String(decoding: received, as: UTF8.self)) {
+            if let answer = answer(to: String(decoding: received, as: UTF8.self), packets) {
                 connection.send(content: Data(answer.utf8), completion: .contentProcessed { _ in connection.cancel() })
             } else if isComplete || error != nil {
                 connection.cancel()
             } else {
-                read(connection, received)
+                read(connection, received, packets)
             }
         }
     }
 
     /// Returns nil until the whole request is there.
-    private static func answer(to request: String) -> String? {
+    private static func answer(to request: String, _ packets: PacketFileStandIn) -> String? {
         guard let end = request.range(of: "\r\n\r\n") else { return nil }
         let body = request[end.upperBound...]
         if request.hasPrefix("GET /v1/join ") { return ok(info) }
+        if request.hasPrefix("GET /v1/packets ") {
+            return packets.isKnown(in: request) ? empty("304 Not Modified") : ok(packets.content)
+        }
         if request.hasPrefix("HEAD /v1/servers ") { return empty("405 Method Not Allowed") }
         guard request.hasPrefix("POST /v1/servers ") else { return empty("404 Not Found") }
         guard body.hasSuffix("}") else { return nil }

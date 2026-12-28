@@ -131,6 +131,29 @@ struct ServerStoreTests {
     }
 }
 
+struct PacketStoreTests {
+    private let file = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "packets.json")
+
+    @Test func keepsTheLastFile() {
+        let store = PacketStore(file: file, log: { Issue.record("\($0)") })
+        #expect(store.load() == nil)
+        store.save(#"{"revision": 2}"#)
+        #expect(store.load() == #"{"revision": 2}"#)
+        store.save(#"{"revision": 1}"#)
+        #expect(store.load() == #"{"revision": 1}"#)
+    }
+
+    @Test func goesOnWithAFileThatItCantRead() throws {
+        var store = PacketStore(file: file, log: { #expect($0.hasPrefix("Could not read the packets: ")) })
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([0xFF, 0xFE, 0xFF]).write(to: file)
+        #expect(store.load() == nil)
+        store.log = { Issue.record("\($0)") }
+        store.save("new")
+        #expect(store.load() == "new")
+    }
+}
+
 struct ResourceTests {
     @Test func fontsAreThere() {
         for font in [Geist.regular, .medium, .semibold, .bold, .extrabold, .mono] {

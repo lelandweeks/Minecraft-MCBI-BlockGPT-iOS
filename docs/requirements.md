@@ -55,6 +55,12 @@ This file says how the parts behave. `docs/screenshots` shows every screen, and 
 - **Where the console is sent:** if HTTPS answers with a valid certificate, to `<host>:<port>`, and nothing is registered. If only HTTP answers, the engine registers the server and sends the console to `<id>-join.mcbi.ai:443`. It registers again after each app start and once a day, so a deleted hostname comes back by itself. Each time it asks such a server for its info, it also asks the forwarder whether it works. That is a `HEAD` request to the registration address, which counts toward no limit and stores nothing.
 - **direct** mode is the only one the app uses: every 2 seconds the card of each answering server goes as unicast to port 7551 at every other address in the phone's IPv4 /24, without being asked. iOS blocks receiving broadcasts unless Apple grants `com.apple.developer.networking.multicast`, which the app does not request. **listen** mode, upstream's behavior, stays for the command-line program.
 
+- **Packets:** the packets that the engine sends to a console come from the packet file. One is built into the app. Each time the engine starts with a saved server, it asks `https://register-join.mcbi.ai/v1/packets` for the file in the background, and nothing waits for the answer. A new file applies to the next join.
+  - The request holds only the hash of the last file, as `If-None-Match`. It ends after 15 seconds or 256 KB and follows no redirect.
+  - The whole file is refused if one check fails: the format is known, there is a revision and at least one set, no protocol number is there twice, each set has every packet and no other, the hex is valid, a packet has at most 16 KB, `NetworkSettings` keeps the compression, and only zero bytes follow the host and the port in `Transfer`. The engine writes the host and the port itself.
+  - A valid file is saved on the iPhone and replaces the saved one, also when its revision is lower. The app uses the saved file, unless the built-in one has a higher revision. It is checked again when it is read.
+  - Without an answer or with a file that is refused, the app goes on with what it has, and the player sees nothing.
+
 ## Forwarder
 
 The Switch refuses plain HTTP, so a server without HTTPS needs an HTTPS address. The Cloudflare Worker `mcbi-join` in `forwarder/` gives it one.

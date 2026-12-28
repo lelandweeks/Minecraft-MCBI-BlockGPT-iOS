@@ -8,10 +8,13 @@ recorded from Minecraft Bedrock 26.60 (protocol 2225).
 ## The packet file
 
 `internal/packets/packets.json` is the only copy of the packets. The engine has it built in, and the
-protocol watch reads it. `internal/packets/packets.go` checks it.
+protocol watch reads it. The forwarder serves it, and the app asks for it each time it starts with a
+saved server, so new packets need no App Store update. `internal/packets/packets.go` checks it.
+[CONTRIBUTING.md](../../CONTRIBUTING.md) says how to publish it and how to undo that.
 
 - `format` says how to read the file. The engine reads format 1 and refuses any other.
-- `revision` goes up by one with every change to the file.
+- `revision` goes up by one with every change to the file. The app uses the file from mcbi.ai unless the
+  built-in one has a higher revision.
 - `sets` holds one or more full sets of packets. `protocol` is the lowest Minecraft protocol number that
   a set is for. A console tells its number at the start of a join and gets the set with the highest
   number that is not above its own. Below every set, or without a number, it gets the lowest set.

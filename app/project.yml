@@ -50,7 +50,10 @@ targets:
   MCBIUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources:
+      - UITests
+      - path: ../engine/internal/packets/packets.json # the stand-in forwarder serves it
+        buildPhase: resources
     dependencies:
       - target: MCBI
     settings:

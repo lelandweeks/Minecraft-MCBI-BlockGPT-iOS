@@ -10,6 +10,7 @@ Changes from upstream:
   `direct` mode.
 - `lanhost/route.go` is new: it decides where a console is sent, and registers a server without HTTPS
   with the forwarder.
+- `lanhost/packets.go` is new: it asks the forwarder for a newer packet file.
 - `lanhost/mux.go` is the rest of upstream's `main.go`. It can ignore discovery requests, and it stops
   announcing a server that does not answer.
 - Server info is asked over HTTPS and HTTP at once. HTTPS wins if both answer.

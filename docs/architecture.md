@@ -10,7 +10,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 
 ## How a join runs
 
-1. The app starts the engine with the saved servers when it comes to the front.
+1. The app starts the engine with the saved servers when it comes to the front. The engine asks the forwarder for a newer packet file, and nothing waits for the answer.
 2. Every 30 seconds the engine asks each server for its info, over HTTPS and HTTP at once. For a server that answers only over HTTP, it registers the server with the forwarder, which returns a hostname, and asks the forwarder whether it works.
 3. Every 2 seconds the engine sends a card for each working server to the devices on the Wi-Fi. The console lists it under Play > Worlds.
 4. The player picks it. The console opens a connection to the iPhone, and the engine plays a small Minecraft server until it can send a Transfer packet.
@@ -19,7 +19,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 
 ## App
 
-- `AppModel` holds the state of the screens and makes the decisions. `ServerStore` is the only code that saves anything.
+- `AppModel` holds the state of the screens and makes the decisions. `ServerStore` saves the servers, and `PacketStore` the packet file. No other code saves anything.
 - Views draw and pass on taps. Decisions, storage and network work live outside views, where a test can reach them without a screen.
 - The app reaches the engine only through the protocol `ServerEngine`. `EngineRunner` is the real one, and the only file that imports the framework.
 - A new feature gets a new folder and a new type. It does not go into `AppModel`.
@@ -30,7 +30,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 - It knows nothing about the app's screens. It gets a list of servers and reports a state for each.
 - It is based on NetherNetProxy. `engine/README.md` lists what differs. Code from there keeps its shape, so that fixes can be compared.
 - It never reads or keeps the console's `Login` packet. The real server checks the player.
-- The packets it sends are recordings, in one file: `engine/internal/packets/packets.json`. No other copy exists. `engine/docs/HOW-IT-WORKS.md` explains them, and `engine/docs/UPDATING.md` says how to replace them.
+- The packets it sends are recordings, in one file: `engine/internal/packets/packets.json`. No other copy exists. The engine has it built in and asks the forwarder for a newer one. It checks that file before it uses it, and gives it to the app to save. `engine/docs/HOW-IT-WORKS.md` explains them, and `engine/docs/UPDATING.md` says how to replace them.
 
 ## Forwarder
 
