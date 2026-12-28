@@ -34,7 +34,7 @@ This file says how the parts behave. `docs/screenshots` shows every screen, and 
 | Can't connect | it answers, but needs the forwarder, and the forwarder is down, has reached its daily limit or did not take it. The forwarder is asked again every 30 seconds, so the status is right within a minute, both ways |
 
 - **No Wi-Fi** and **Local Network is off** are a card above the list.
-- **Next, on the console** shows once: after the first server was added and a card could be sent, which means that Local Network is allowed. It never shows again.
+- **Your server is on the console** shows once, with a picture of the Worlds tab that has the server's name in it: after the first server was added and a card could be sent, which means that Local Network is allowed. It never shows again.
 - **Help** is a sheet behind the ? button. Privacy, Terms, Licenses, mcbi.ai and the disclaimer are at its end.
 - The question about Local Network comes from Apple. The app draws none.
 

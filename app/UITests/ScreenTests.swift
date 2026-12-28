@@ -33,7 +33,8 @@ final class ScreenTests: XCTestCase {
     private static let canvas = [
         Canvas(name: "01-add", preview: form("add", ""), shows: "Both are on the server’s site or Discord."),
         Canvas(
-            name: "03-next-on-the-console", preview: preview("ready", screen: "nextstep"), shows: "Next, on the console"
+            name: "03-on-the-console", preview: preview("ready", screen: "nextstep"),
+            shows: "Your server is on the console"
         ),
         Canvas(name: "04-servers", preview: preview("ready", "ready", "ready"), shows: "Blocky Bay, Ready"),
         Canvas(
@@ -92,7 +93,7 @@ final class ScreenTests: XCTestCase {
                         "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft."])
             case "06-several-servers": scroll(app, to: app.buttons["Mini games, Ready"])
             case "08-edit": scroll(app, to: app.buttons["Remove server"])
-            case "03-next-on-the-console": scroll(app, to: app.buttons["Done"])
+            case "03-on-the-console": scroll(app, to: app.buttons["Done"])
             default: break
             }
             app.terminate()
@@ -115,7 +116,7 @@ final class ScreenTests: XCTestCase {
             // behind a sheet or dialog.
             return issue.auditType == .elementDetection
                 && (app.textFields.firstMatch.exists
-                    || ["03-next-on-the-console", "09-remove", "10-help"].contains(name))
+                    || ["03-on-the-console", "09-remove", "10-help"].contains(name))
         }
     }
 

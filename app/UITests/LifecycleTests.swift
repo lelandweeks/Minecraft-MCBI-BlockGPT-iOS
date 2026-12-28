@@ -47,7 +47,7 @@ final class LifecycleTests: XCTestCase {
         XCTAssertTrue(portIsFree())
         type("LocalHost:\(try XCTUnwrap(standIns).port)", into: "Server address")
         app.buttons["Add server"].tap()
-        let next = app.staticTexts["Next, on the console"]
+        let next = app.staticTexts["Your server is on the console"]
         XCTAssertTrue(next.waitForExistence(timeout: 30))
         app.buttons["Done"].tap()
         XCTAssertTrue(next.waitForNonExistence(timeout: 5))

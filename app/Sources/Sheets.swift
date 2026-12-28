@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Where servers are on the console.
 private struct ConsolePath: View {
-    let size: CGFloat
     private static let steps = ["Play", "Worlds"]
 
     var body: some View {
@@ -19,7 +18,7 @@ private struct ConsolePath: View {
         ForEach(Self.steps, id: \.self) { step in
             HStack(spacing: 8) {
                 if step != Self.steps.first { LineIcon.forward.foregroundStyle(Color.mark) }
-                Text(step).geist(.semibold, size, lineHeight: 1.3, tracking: -0.02).fixedSize()
+                Text(step).geist(.semibold, 17, lineHeight: 1.3, tracking: -0.02).fixedSize()
             }
         }
     }
@@ -69,14 +68,18 @@ private struct SheetTitle: View {
 
 /// Shown once, after the first server.
 struct NextStepView: View {
+    let serverName: String
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         SheetPage {
-            SheetTitle(text: "Next, on the console")
-            ConsolePath(size: 22).padding(.top, 16)
-            LabelNote().padding(.top, 16)
-            PrimaryButton(title: "Done") { dismiss() }.padding(.top, 28)
+            ConsolePicture(serverName: serverName)
+            SheetTitle(text: "Your server is on the console").padding(.top, 20)
+            Text("In Minecraft, open Play and pick it in Worlds.")
+                .geist(.regular, 16, lineHeight: 1.4)
+                .foregroundStyle(Color.muted)
+                .padding(.top, 8)
+            PrimaryButton(title: "Done") { dismiss() }.padding(.top, 24)
         }
     }
 }
@@ -101,7 +104,7 @@ struct HelpView: View {
                     .padding(.trailing, -12)
             }
             heading("Find the server on the console")
-            ConsolePath(size: 17).padding(.top, 8)
+            ConsolePath().padding(.top, 8)
             LabelNote().padding(.top, 8)
             heading("Not there?")
             VStack(alignment: .leading, spacing: 6) {

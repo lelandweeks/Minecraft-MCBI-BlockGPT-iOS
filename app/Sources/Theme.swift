@@ -13,7 +13,7 @@ extension Color {
     static let good = Color(light: 0x15803D, dark: 0x4ADE80)
     static let bad = Color(light: 0xB91C1C, dark: 0xF87171)
 
-    private init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32) {
         self.init(
             uiColor: UIColor { traits in
                 let hex = traits.userInterfaceStyle == .dark ? dark : light
