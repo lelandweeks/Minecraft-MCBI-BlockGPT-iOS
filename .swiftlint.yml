@@ -1,0 +1,11 @@
+# swift-format does the rest. The limits are SwiftLint's defaults.
+only_rules:
+  - force_unwrapping
+  - force_try
+  - function_body_length
+  - file_length
+included:
+  - app
+excluded:
+  - app/Frameworks
+  - app/icon.swift # a script that is run by hand and may stop on any fault
