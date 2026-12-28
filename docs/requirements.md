@@ -67,11 +67,11 @@ The Switch refuses plain HTTP, so a server without HTTPS needs an HTTPS address.
 
 - **Registering:** `POST https://register-join.mcbi.ai/v1/servers` with `{"host": …, "port": …}`. The forwarder checks the server itself and returns `{"hostname": "<id>-join.mcbi.ai"}`. The id is an HMAC of host and port under a secret key, so it is always the same and can't be guessed from the host.
 - **Routing:** one Worker route, `*-join.mcbi.ai/*`, and one proxied DNS record, `AAAA * 100::`.
-- **Storage:** one SQLite Durable Object, which is strongly consistent, so a hostname works right after it was registered. It holds host, port, id and last-used date, and two counters per day for the whole service. Nothing about players.
+- **Storage:** one SQLite Durable Object, which is strongly consistent, so a hostname works right after it was registered. It holds host, port, id and last-used date, and two counters per day for the whole service. Nothing about players. Only in its memory, it counts the day's forwarded requests of each caller.
 - **Connecting:** a TCP socket to the address the name resolves to, for names and IPv4 addresses alike. The name is resolved and checked again on every request, and the connection goes to the address that was checked, so a name can't change in between. Before a player's sign-in is passed on, the server must answer like a Minecraft server again.
 - **Accepted servers:** a public host whose `/v1/join` returns Minecraft's JSON. Refused: private, local, reserved and Cloudflare addresses, `mcbi.ai` and everything below it, and hosts on the block list.
 - **Forwarded:** `GET /v1/join` and `POST /v1/join/<id>` only. Redirects are not followed and not passed on. Request bodies are limited to 64 KB, responses to 256 KB, and a request to the server to 10 seconds. A sign-in takes two, because the check goes first. The answer to a `GET` is passed on only if it is Minecraft's. An answer keeps its status, body and content type; no other header of the server is passed on, because the hostname is below `mcbi.ai`.
-- **Health check:** `HEAD https://register-join.mcbi.ai/v1/servers` gives 405 if a join would be passed on now. It gives 503 if the forwarder is turned off, the day's forwarded requests are used up, or the servers can't be read. It has no body and does not say which.
+- **Health check:** `HEAD https://register-join.mcbi.ai/v1/servers` gives 405 if a join would be passed on now. It says nothing about the limits of a caller. It gives 503 if the forwarder is turned off, the day's forwarded requests are used up, or the servers can't be read. It has no body and does not say which.
 - **Packet file:** `GET https://register-join.mcbi.ai/v1/packets` answers with `engine/internal/packets/packets.json`, byte for byte. Its ETag is the SHA-256 of the content, and a matching `If-None-Match`, weak or not, gets an empty 304. Other methods get 405. It uses no storage and counts toward no limit of the forwarder.
 - **Over Cloudflare's daily limit** the route fails closed: every request gets Cloudflare's error, and none passes without the Worker.
 - **Deleting:** servers not used for 90 days.
@@ -83,7 +83,8 @@ The Switch refuses plain HTTP, so a server without HTTPS needs an HTTPS address.
 |---|---|---|
 | Registrations per caller | 10 a minute | other hosts from being scanned through the forwarder |
 | Forwarded requests per caller | 60 a minute (a join is about 2) | one server from being flooded through the forwarder |
+| Forwarded requests per caller | 200 a day (about 100 joins) | the day's requests of all from being used up by one caller |
 | Checks of servers not yet registered | 500 a day | the registry from being filled, and other hosts from scans by many callers |
 | Forwarded requests | 20,000 a day (about 10,000 joins) | the Cloudflare account's quota and bill |
 
-A caller is an IPv4 address or an IPv6 /64, kept only as a keyed hash in Cloudflare's rate limiter for a minute. Those two limits are approximate and count per Cloudflare location. The daily ones are exact and start again at 00:00 UTC.
+A caller is an IPv4 address or an IPv6 /64, kept only as a keyed hash: in Cloudflare's rate limiter for a minute, and in the memory of the Durable Object until the first forwarded request of the next day or until Cloudflare restarts the object. The two limits a minute are approximate and count per Cloudflare location. The daily ones start again at 00:00 UTC. The ones for all are exact. The one per caller starts again when the object does, and a request over it gets 429 and does not count toward the 20,000. The object remembers 10,000 callers. Above that, a new caller is not counted and can still join, within the other limits.

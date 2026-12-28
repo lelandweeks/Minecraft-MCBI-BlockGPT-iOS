@@ -32,7 +32,8 @@ async function sign(env: Env, text: string): Promise<string> {
 	return Array.from(new Uint8Array(mac, 0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// A caller is an IPv4 address or an IPv6 /64. The rate limiter gets only a keyed hash of it.
+// A caller is an IPv4 address or an IPv6 /64. The rate limiter and the registry get only a keyed hash of
+// it.
 function callerKey(request: Request, env: Env): Promise<string> {
 	const address = request.headers.get("cf-connecting-ip") ?? "";
 	let caller = address;
@@ -199,7 +200,8 @@ async function forward(request: Request, env: Env, url: URL, id: string): Promis
 	if (request.method !== method) {
 		return refuse(405, { allow: method });
 	}
-	const { success } = await env.REQUESTS.limit({ key: await callerKey(request, env) });
+	const caller = await callerKey(request, env);
+	const { success } = await env.REQUESTS.limit({ key: caller });
 	if (!success) {
 		return refuse(429);
 	}
@@ -210,7 +212,7 @@ async function forward(request: Request, env: Env, url: URL, id: string): Promis
 			return refuse(413);
 		}
 	}
-	const server = await registry().use(id);
+	const server = await registry().use(id, caller);
 	if (server === "unknown") {
 		return refuse(404);
 	}

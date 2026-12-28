@@ -69,7 +69,8 @@ While the app is open, it sends:
 **Servers without HTTPS.** The console refuses to join these directly, so mcbi.ai passes the join on
 to the server. That includes the sign-in your console sends to the server. mcbi.ai does not store or
 log it. From mcbi.ai to the server it travels without encryption, because the server offers none. The
-game itself does not go through mcbi.ai. mcbi.ai keeps the server's address and port, and the date it
+game itself does not go through mcbi.ai. To limit how many joins one player can use up, mcbi.ai counts
+them for a day under a code made from the IP address, in memory only. mcbi.ai keeps the server's address and port, and the date it
 was last used, until nobody has used it for 90 days. A deleted server can stay in Cloudflare's backup
 for up to 30 more days.
 

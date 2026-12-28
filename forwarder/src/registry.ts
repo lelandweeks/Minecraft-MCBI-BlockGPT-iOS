@@ -3,6 +3,9 @@ import { DurableObject } from "cloudflare:workers";
 // Chosen. docs/requirements.md says what each limit protects.
 export const checksPerDay = 500;
 export const requestsPerDay = 20_000; // a join is about 2, and Cloudflare's free plan allows 100,000
+export const requestsPerCaller = 200; // a day, about 100 joins
+// Far more callers than a day has now, and about 1 MB of the object's 128.
+export const maxCallers = 10_000;
 export const keepDays = 90;
 
 const day = 24 * 60 * 60 * 1000;
@@ -19,6 +22,10 @@ export interface Server {
 // Registry is the one object that holds every registered server and the two daily counters.
 export class Registry extends DurableObject<Env> {
 	private readonly sql = this.ctx.storage.sql;
+	// The forwarded requests of today by caller, a keyed hash. Only in memory: nothing about callers is
+	// stored, and it is fine if a restart of the object forgets them.
+	private readonly callers = new Map<string, number>();
+	private callersDate = "";
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -79,13 +86,36 @@ export class Registry extends DurableObject<Env> {
 		}
 	}
 
-	// use returns the server to forward a request to.
-	use(id: string): Server | "unknown" | "limit" {
+	// usedBy returns how many requests of the caller were forwarded today.
+	private usedBy(caller: string): number {
+		const today = dateString(Date.now());
+		if (this.callersDate !== today) {
+			this.callers.clear();
+			this.callersDate = today;
+		}
+		return this.callers.get(caller) ?? 0;
+	}
+
+	// use returns the server to forward a caller's request to. A request over the caller's limit does not
+	// count toward the limit for all.
+	use(id: string, caller: string): Server | "unknown" | "limit" {
+		const used = this.usedBy(caller);
+		if (used >= requestsPerCaller) {
+			return "limit";
+		}
 		const server = this.find(id);
 		if (server === null) {
 			return "unknown";
 		}
-		return this.count("request", requestsPerDay) ? server : "limit";
+		if (!this.count("request", requestsPerDay)) {
+			return "limit";
+		}
+		// When the memory is full, a new caller is not counted, so that normal players can still join. The
+		// limit a minute and the one for all still hold.
+		if (used > 0 || this.callers.size < maxCallers) {
+			this.callers.set(caller, used + 1);
+		}
+		return server;
 	}
 
 	// ready tells whether use would return a server now. It changes and counts nothing, and throws if
