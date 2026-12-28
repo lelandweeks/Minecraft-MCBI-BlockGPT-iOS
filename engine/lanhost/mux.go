@@ -288,7 +288,7 @@ func (w *world) refresh(ctx context.Context) {
 	target := w.target
 	notForwarded := false
 	if err == nil && !w.fixed {
-		target, err = w.m.router.target(ctx, w.cfg, url)
+		target, err = w.m.router.target(ctx, w.cfg, url, w.forwarderAge())
 		notForwarded = err != nil
 	}
 	if ctx.Err() != nil {
@@ -310,6 +310,17 @@ func (w *world) refresh(ctx context.Context) {
 	if first {
 		w.log.Info("world announced", "version", info.Version, "id", w.id, "target", target.Host, "port", target.Port)
 	}
+}
+
+// forwarderAge is how old the forwarder's last answer may be. The engine starts with new worlds, and a
+// server that is added or gets another address is one too, so each of these asks the forwarder now.
+func (w *world) forwarderAge() time.Duration {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.known {
+		return freshAge
+	}
+	return w.m.router.aliveAge
 }
 
 // sendSignal delivers a signaling message to a client over LAN discovery.

@@ -164,7 +164,7 @@ func (e *Engine) Check(host string, port int) (*CheckResult, error) {
 		return nil, err
 	}
 	result := &CheckResult{}
-	if _, err := e.router.target(context.Background(), cfg, url); err != nil {
+	if _, err := e.router.target(context.Background(), cfg, url, freshAge); err != nil {
 		e.log.Warn("server not forwarded", "error", err)
 		result.NotForwarded = true
 	}

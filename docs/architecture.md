@@ -11,7 +11,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 ## How a join runs
 
 1. The app starts the engine with the saved servers when it comes to the front. The engine asks the forwarder for a newer packet file, and nothing waits for the answer.
-2. Every 30 seconds the engine asks each server for its info, over HTTPS and HTTP at once. For a server that answers only over HTTP, it registers the server with the forwarder, which returns a hostname, and asks the forwarder whether it works.
+2. Every 30 seconds the engine asks each server for its info, over HTTPS and HTTP at once. For a server that answers only over HTTP, it registers the server with the forwarder, which returns a hostname, and asks the forwarder whether it works. While it does, that question comes only every 5 minutes.
 3. Every 2 seconds the engine sends a card for each working server to the devices on the Wi-Fi. The console lists it under Play > Worlds.
 4. The player picks it. The console opens a connection to the iPhone, and the engine plays a small Minecraft server until it can send a Transfer packet.
 5. The console leaves the iPhone and joins the address in that packet: the server itself, or its forwarder hostname.
