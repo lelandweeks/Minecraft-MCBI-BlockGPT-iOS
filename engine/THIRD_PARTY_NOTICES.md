@@ -23,7 +23,7 @@ Protocol formats were implemented with the help of the specifications and code o
 included. STUN test vectors in `lanhost/proxy_test.go` are taken from RFC 5769 (code components of RFCs
 are provided under the Revised BSD License per the IETF Trust's Legal Provisions).
 
-The Bedrock packet templates in `lanhost/bedrock.go` are recordings of protocol messages (the server side of
+The Bedrock packet templates in `internal/packets/packets.json` are recordings of protocol messages (the server side of
 a join), captured during development with a listener built on
 [Sandertv/gophertunnel](https://github.com/Sandertv/gophertunnel) (MIT). They are protocol data, not
 program code, and no gophertunnel code is included.

@@ -30,7 +30,7 @@ Three parts: an iPhone app, the engine inside it, and a forwarder on Cloudflare.
 - It knows nothing about the app's screens. It gets a list of servers and reports a state for each.
 - It is based on NetherNetProxy. `engine/README.md` lists what differs. Code from there keeps its shape, so that fixes can be compared.
 - It never reads or keeps the console's `Login` packet. The real server checks the player.
-- The packets it sends are recordings. `engine/docs/HOW-IT-WORKS.md` explains them, and `engine/docs/UPDATING.md` says how to replace them.
+- The packets it sends are recordings, in one file: `engine/internal/packets/packets.json`. No other copy exists. `engine/docs/HOW-IT-WORKS.md` explains them, and `engine/docs/UPDATING.md` says how to replace them.
 
 ## Forwarder
 

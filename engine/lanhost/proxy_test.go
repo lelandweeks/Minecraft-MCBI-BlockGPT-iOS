@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
 	"github.com/pion/sctp"
 )
 
@@ -239,14 +240,15 @@ func TestSegmentReassembly(t *testing.T) {
 }
 
 func TestBedrockBatchRoundTrip(t *testing.T) {
-	frames := []frame{{idPlayStatus, tplPlayStatusOK}, {idResourcePackStack, tplPackStack}}
+	recorded := builtInFile(t).Newest().Packets
+	frames := []frame{{idPlayStatus, recorded[packets.PlayStatusLogin]}, {idResourcePackStack, recorded[packets.ResourcePackStack]}}
 	for _, compressed := range []bool{false, true} {
 		b, err := encodeBatch(frames, compressed)
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, err := decodeBatch(b, compressed)
-		if err != nil || len(got) != 2 || got[0].id != idPlayStatus || !bytes.Equal(got[1].payload, tplPackStack) {
+		if err != nil || len(got) != 2 || got[0].id != idPlayStatus || !bytes.Equal(got[1].payload, recorded[packets.ResourcePackStack]) {
 			t.Fatalf("compressed=%v: %v %v", compressed, got, err)
 		}
 	}

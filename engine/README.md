@@ -14,7 +14,7 @@ Changes from upstream:
   announcing a server that does not answer.
 - Server info is asked over HTTPS and HTTP at once. HTTPS wins if both answer.
 - The card shows the server's name in the app instead of the name that the server reports.
-- The recorded packets are unchanged.
+- The recorded packets are in a file, `internal/packets/packets.json`. Their bytes are upstream's.
 
 Test on a Mac, with the console on the same network:
 

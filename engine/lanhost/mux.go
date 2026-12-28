@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
 )
 
 // mux owns the single UDP discovery socket and routes packets to the worlds.
@@ -33,6 +35,8 @@ type mux struct {
 	// dump logs the ID and size of every Bedrock packet.
 	dump   bool
 	router *router
+	// recorded holds the packets that a join is played with.
+	recorded *packets.File
 	// refresh is the pause between two questions to a server.
 	refresh time.Duration
 	// onChange is called after the state of a world changed; nil in tests that do not need it.
@@ -388,7 +392,7 @@ func (w *world) transfer(conn *nnConn) {
 	w.mu.Unlock()
 	target := fmt.Sprintf("%s:%d", to.Host, to.Port)
 	w.log.Info("console joined, transferring", "target", target)
-	if err := serveTransfer(conn, to.Host, to.Port, w.log, w.m.dump, w.transferred); err != nil {
+	if err := serveTransfer(conn, w.m.recorded, to.Host, to.Port, w.log, w.m.dump, w.transferred); err != nil {
 		w.log.Warn("session ended", "error", err)
 		return
 	}

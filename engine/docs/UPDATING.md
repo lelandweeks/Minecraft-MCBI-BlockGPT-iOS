@@ -2,9 +2,29 @@
 
 The engine is independent of the game version in almost every respect: the version on the LAN card is
 read from the real server, and the client's protocol number is not checked. The one version-dependent part is the
-set of **server packets replayed before the Transfer** (`tpl*` constants in `lanhost/bedrock.go`). They were
-recorded from Minecraft Bedrock 26.60 (protocol 2225); `NetworkSettings` and `Transfer` follow the
-26.70 layout (protocol 2259) for clients that announce it.
+set of **server packets replayed before the Transfer**, in `internal/packets/packets.json`. They were
+recorded from Minecraft Bedrock 26.60 (protocol 2225).
+
+## The packet file
+
+`internal/packets/packets.json` is the only copy of the packets. The engine has it built in, and the
+protocol watch reads it. `internal/packets/packets.go` checks it.
+
+- `format` says how to read the file. The engine reads format 1 and refuses any other.
+- `revision` goes up by one with every change to the file.
+- `sets` holds one or more full sets of packets. `protocol` is the lowest Minecraft protocol number that
+  a set is for. A console tells its number at the start of a join and gets the set with the highest
+  number that is not above its own. Below every set, or without a number, it gets the lowest set.
+- `packets` holds the bytes after the packet header, as hex. The names are those of Mojang's schemas.
+  `PlayStatusPacket` is the login, and `PlayStatusPacket#spawn` is the spawn.
+- `TransferPacket#end` holds what follows the host and the port. The engine always writes those itself.
+  Only zero bytes are allowed here.
+- `NetworkSettingsPacket` has to keep the threshold of 256 bytes and flate, because the engine
+  compresses that way.
+- A packet can have 16 KB and the file 256 KB.
+
+The set for 2259 (26.70) differs from the one for 2225 in one more byte each at the end of
+`NetworkSettings`, the SCTP recovery profile, and of `Transfer`, for the transfer screen settings.
 
 ## Early warning: the protocol watch
 
@@ -22,9 +42,8 @@ after 60 days without activity; the Actions tab turns them on again.
 
 A schema change often does not touch the bytes the proxy sends: a new optional field that the
 recorded packet leaves out, or a boolean that became a one-byte enum, look the same on the wire.
-So the issue also answers the question that matters. The bot decodes the recorded packets
-(`tools/protocolwatch/templates.json`, kept in step with `lanhost/bedrock.go` by a test) with the schemas of
-the baseline version, proves that it gets the recorded bytes back, and writes them with the schemas
+So the issue also answers the question that matters. The bot decodes the packets of the newest set
+with the schemas of the baseline version, proves that it gets the recorded bytes back, and writes them with the schemas
 of the new version (`internal/schemacodec`). The issue gets one of three labels:
 
 - `templates-unchanged`: every template encodes to identical bytes. The documented change needs no
@@ -69,12 +88,15 @@ payload, skipping `Login`:
 1. Join the test server from the console and let it complete `StartGame`.
 2. Keep the payloads (without the packet header) of: `NetworkSettings` (143), `PlayStatus` (2, login
    success and spawn), `ResourcePacksInfo` (6), `ResourcePackStack` (7), 313, 337, `StartGame` (11),
-   `ItemRegistry` (162), `ChunkRadiusUpdated` (70) and 145.
-3. Replace the matching `tpl*` hex strings in `lanhost/bedrock.go` and the same entries in
-   `tools/protocolwatch/templates.json` (`go test` fails if they differ). The world name inside `StartGame` is
-   replaced in code (`tplStartGame`); keep that string replacement working, the replacement must
-   have the same length as the recorded name.
-4. `go test ./...`, build, and try it with the console.
+   `ItemRegistry` (162), `ChunkRadiusUpdated` (70) and 145. Of a `Transfer` (85), keep what follows the
+   host and the port.
+3. Add a set for the new protocol number to `internal/packets/packets.json`, and raise `revision`. Keep
+   the older sets for consoles that are not updated yet. Schema names of the numbers: 313 is
+   `JigsawStructureDataPacket`, 337 is `VoxelShapesPacket` and 145 is `CreativeContentPacket`. In
+   `StartGame`, replace the name of your world with `transfer` or another name of the same length.
+4. `go test ./...`, build, and try it with the console. `TestBytesSentToAConsole` pins the bytes that
+   were tried on a console, so it fails for the numbers that get other bytes now. Put the new hash
+   there after the join worked.
 
 Run the proxy with `-v` while testing: it logs the ID and size of every packet in both
 directions, which shows quickly where the console stops answering.

@@ -434,14 +434,14 @@ func testJoin(t *testing.T, transfer string) {
 			}
 		}
 	}
-	exchange(idRequestNetworkSettings, binary.BigEndian.AppendUint32(nil, protocol2670), idNetworkSettings)
+	exchange(idRequestNetworkSettings, binary.BigEndian.AppendUint32(nil, 2259), idNetworkSettings)
 	compressed = true
 	exchange(idLogin, []byte("ignored"), idResourcePacksInfo)
 	exchange(idResourcePackClientResponse, []byte{2}, idResourcePackStack)
 	exchange(idResourcePackClientResponse, []byte{3}, idItemRegistry)
 	exchange(idRequestChunkRadius, []byte{16}, idUnknown145)
 	got := exchange(idSetLocalPlayerAsInitialised, []byte{1}, idTransfer)
-	if want := transferPayload(target.Host, target.Port, protocol2670); !bytes.Equal(got, want) {
+	if want := transferPayload(target.Host, target.Port, []byte{0, 0, 0}); !bytes.Equal(got, want) {
 		t.Fatalf("Transfer = %x, want %x", got, want)
 	}
 	status.expect(t, StatusRunning, serverJoining)

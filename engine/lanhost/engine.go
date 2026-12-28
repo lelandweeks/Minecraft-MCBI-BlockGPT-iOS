@@ -16,6 +16,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
 )
 
 // Ways to announce the server.
@@ -75,6 +77,7 @@ type Engine struct {
 	log      *slog.Logger
 	dump     bool
 	router   *router
+	recorded *packets.File
 
 	// transferTo replaces every server in the Transfer packet; see SetTestTransfer.
 	transferTo WorldConfig
@@ -108,12 +111,16 @@ func NewEngine(mode, iface, forwarder string, debug bool, listener StatusListene
 	if mode != ModeDirect && mode != ModeListen {
 		return nil, fmt.Errorf("unknown mode %q", mode)
 	}
+	recorded, err := packets.Parse(packets.BuiltIn())
+	if err != nil {
+		return nil, fmt.Errorf("built-in packets: %w", err)
+	}
 	level := slog.LevelInfo
 	if debug {
 		level = slog.LevelDebug
 	}
 	return &Engine{
-		mode: mode, iface: iface, listener: listener, dump: debug, router: newRouter(forwarder),
+		mode: mode, iface: iface, listener: listener, dump: debug, router: newRouter(forwarder), recorded: recorded,
 		log:     slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})),
 		bind:    fmt.Sprintf(":%d", discoveryPort),
 		refresh: refreshInterval,
@@ -241,7 +248,7 @@ func (e *Engine) Start() error {
 	e.mux = &mux{
 		conn: conn, log: e.log, ctx: e.ctx, peers: map[uint64]peerEntry{}, worlds: map[uint64]*world{},
 		rel: newReliability(), sem: make(chan struct{}, maxNegotiations),
-		direct: e.mode == ModeDirect, dump: e.dump, router: e.router, refresh: e.refresh, onChange: e.report,
+		direct: e.mode == ModeDirect, dump: e.dump, router: e.router, recorded: e.recorded, refresh: e.refresh, onChange: e.report,
 	}
 	_, wifiErr := wifiIPv4(e.iface)
 	e.mu.Lock()

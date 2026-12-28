@@ -2,13 +2,11 @@ package main
 
 import (
 	"bytes"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
 	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/schemacodec"
 )
 
@@ -25,6 +23,10 @@ const (
 	labelChanged   = "templates-changed"
 	labelUnknown   = "templates-unknown"
 )
+
+// transferStart is a host and a port, 19132, as the engine writes them. The packet file holds only what
+// follows them, and the schema describes the whole packet.
+const transferStart = "\x0bexample.com\xbc\x4a"
 
 type templateResult struct {
 	name   string
@@ -46,25 +48,17 @@ type templateCheck struct {
 // checkTemplates decodes every recorded template with the baseline schemas and encodes it with the
 // schemas of the new tag. Before that it proves the codec on the baseline: the recorded bytes must
 // come out of the baseline schemas unchanged, otherwise the comparison would mean nothing. It
-// returns nil when no template file is configured.
+// returns nil without templates.
 func (d *docs) checkTemplates(baseTag, newTag string) *templateCheck {
-	if d.templates == "" {
+	if d.templates == nil {
 		return nil
-	}
-	raw, err := os.ReadFile(d.templates)
-	if err != nil {
-		return nil
-	}
-	var data map[string]string
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return &templateCheck{label: labelUnknown, verdict: fmt.Sprintf("The template file %s is unreadable: %v.", d.templates, err)}
 	}
 
 	oldCodec := schemacodec.New(tagSource{d, baseTag})
 	newCodec := schemacodec.New(tagSource{d, newTag})
 
-	names := make([]string, 0, len(data))
-	for n := range data {
+	names := make([]string, 0, len(d.templates))
+	for n := range d.templates {
 		names = append(names, n)
 	}
 	sort.Strings(names)
@@ -72,15 +66,14 @@ func (d *docs) checkTemplates(baseTag, newTag string) *templateCheck {
 	tc := &templateCheck{}
 	var changed, failed int
 	for _, name := range names {
-		res := templateResult{name: name}
-		b, err := hex.DecodeString(data[name])
+		res := templateResult{name: name, old: d.templates[name]}
+		if name == packets.TransferEnd {
+			res.old = append([]byte(transferStart), res.old...)
+		}
 		packet := strings.SplitN(name, "#", 2)[0]
-		res.old = b
-		switch {
-		case err != nil:
-			res.status, res.detail = "failed", "invalid hex in the template file"
-		default:
-			res.status, res.detail = d.convertOne(oldCodec, newCodec, packet, &res)
+		res.status, res.detail = d.convertOne(oldCodec, newCodec, packet, &res)
+		if name == packets.TransferEnd {
+			res.old, res.new = bytes.TrimPrefix(res.old, []byte(transferStart)), bytes.TrimPrefix(res.new, []byte(transferStart))
 		}
 		switch res.status {
 		case "changed":
