@@ -208,10 +208,10 @@ final class AppModel {
             nextStep = .due
             store.save(.due)
         }
-        update(servers + [Server(name: address.host, host: address.host, port: address.port)])
+        update(servers + [Server(name: name(from: address), host: address.host, port: address.port)])
     }
 
-    /// A server without a name shows its address.
+    /// A name that the player typed stays. Without one, the name comes from the address.
     func save(_ server: Server, name: String, address: String, port: String) async {
         guard !isChecking else { return }
         guard let address = Address(address: address, port: port) else {
@@ -222,16 +222,28 @@ final class AppModel {
             guard await check(address) else { return }
         }
         var changed = server
-        if name != server.name || name == server.host {
-            changed.name = name == server.host ? address.host : Self.name(name) ?? address.host
-        }
         changed.host = address.host
         changed.port = address.port
+        let typed = Self.name(name)
+        let isRenamed = name != server.name && typed != server.name
+        if isRenamed { changed.isNamedByPlayer = typed != nil }
+        if isRenamed, let typed {
+            changed.name = typed
+        } else if !changed.isNamedByPlayer, isRenamed || address.host != server.host {
+            changed.name = self.name(from: address, for: server)
+        }
         update(servers.map { $0.id == server.id ? changed : $0 })
     }
 
     func remove(_ server: Server) {
         update(servers.filter { $0.id != server.id })
+    }
+
+    /// The full address if another server already has the name.
+    private func name(from address: Address, for server: Server? = nil) -> String {
+        let others = servers.filter { $0.id != server?.id }
+        guard let name = address.serverName, !others.contains(where: { $0.name == name }) else { return address.host }
+        return name
     }
 
     /// Trims and shortens a name. Returns nil if nothing is left.

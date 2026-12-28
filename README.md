@@ -36,8 +36,8 @@ Next time, start at step 1. There is nothing to tap in the app.
 
 ## Name, change or remove a server
 
-Tap a server in the list. The name you give it is the one you see on the console. Remove server is
-at the bottom.
+Tap a server in the list. The app names a new server after its address, and you can type another
+name. It is the one you see on the console. Remove server is at the bottom.
 
 ## What each status means
 
@@ -57,8 +57,8 @@ sign-in. Your list of servers and their names stay on your iPhone.
 While the app is open, it sends:
 
 - to each saved server, a request for its name, version and number of players
-- to the devices on your Wi-Fi, the name you gave each server, with its Minecraft version, game mode
-  and number of players, so that the console can list it
+- to the devices on your Wi-Fi, the name of each server in your list, with its Minecraft version, game
+  mode and number of players, so that the console can list it
 - to mcbi.ai, only for servers without HTTPS: the server's address and port, and a check that joining
   works
 

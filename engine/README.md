@@ -13,7 +13,7 @@ Changes from upstream:
 - `lanhost/mux.go` is the rest of upstream's `main.go`. It can ignore discovery requests, and it stops
   announcing a server that does not answer.
 - Server info is asked over HTTPS and HTTP at once. HTTPS wins if both answer.
-- The card shows the player's name for the server instead of the name that the server reports.
+- The card shows the server's name in the app instead of the name that the server reports.
 - The recorded packets are unchanged.
 
 Test on a Mac, with the console on the same network:

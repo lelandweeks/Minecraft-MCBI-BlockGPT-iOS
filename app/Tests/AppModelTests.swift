@@ -99,12 +99,12 @@ struct AppModelTests {
 
     // MARK: Adding
 
-    @Test func addsAServerUnderItsAddress() async {
+    @Test func addsAServerNamedAfterItsAddress() async {
         let model = model()
         model.becomeActive()
         await model.add(address: " Play.Example.com:25565 ", port: "19132")
         #expect(engine.checked == [Address(address: "play.example.com", port: "25565")])
-        #expect(model.servers.map(\.name) == ["play.example.com"])
+        #expect(model.servers.map(\.name) == ["Example"])
         #expect(model.screen == .home)
         #expect(engine.running)
         #expect(engine.servers == model.servers)
@@ -182,22 +182,56 @@ struct AppModelTests {
         #expect(model.screen == .home)
     }
 
-    @Test func anEmptyNameBecomesTheAddressAndALongOneIsShortened() async {
+    @Test func aLongNameIsShortened() async {
         let model = model([a])
-        await model.save(a, name: "  ", address: "a.example", port: "19132")
-        #expect(model.servers.map(\.name) == ["a.example"])
         await model.save(a, name: String(repeating: "é", count: 40), address: "a.example", port: "19132")
         #expect(model.servers.map(\.name) == [String(repeating: "é", count: 32)])
     }
 
-    @Test func aServerWithoutANameFollowsItsAddress() async {
-        let long = "a-very-long-host-name-for-a-server.example"
-        let unnamed = Server(id: "a", name: long, host: long, port: 19132)
-        let model = model([unnamed])
-        await model.save(unnamed, name: long, address: long, port: "19132")
-        #expect(model.servers.map(\.name) == [long])
-        await model.save(unnamed, name: long, address: "b.example", port: "19132")
-        #expect(model.servers.map(\.name) == ["b.example"])
+    @Test func aNameFromTheAddressFollowsIt() async {
+        let model = model()
+        await model.add(address: "play.myworld.example", port: "19132")
+        await model.save(model.servers[0], name: "Myworld", address: "play.myworld.example", port: "19133")
+        #expect(model.servers.map(\.name) == ["Myworld"])
+        await model.save(model.servers[0], name: "Myworld", address: "mc.other.example", port: "19133")
+        #expect(model.servers.map(\.name) == ["Other"])
+        await model.save(model.servers[0], name: "Other ", address: "93.184.215.14", port: "19133")
+        #expect(model.servers.map(\.name) == ["93.184.215.14"])
+    }
+
+    @Test func aTypedNameStays() async {
+        let model = model()
+        await model.add(address: "play.myworld.example", port: "19132")
+        await model.save(model.servers[0], name: "Home", address: "play.myworld.example", port: "19132")
+        await model.save(model.servers[0], name: "Home", address: "other.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Home"])
+        #expect(store.load() == model.servers)
+        let restarted = AppModel(store: store, engine: engine)
+        await restarted.save(restarted.servers[0], name: "Home", address: "third.example", port: "19132")
+        #expect(restarted.servers.map(\.name) == ["Home"])
+    }
+
+    @Test func aClearedNameComesFromTheAddressAgain() async {
+        let model = model()
+        await model.add(address: "play.myworld.example", port: "19132")
+        await model.save(model.servers[0], name: "Home", address: "play.myworld.example", port: "19132")
+        await model.save(model.servers[0], name: "  ", address: "play.myworld.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Myworld"])
+        await model.save(model.servers[0], name: "Myworld", address: "other.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Other"])
+        await model.save(model.servers[0], name: "", address: "third.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Third"])
+    }
+
+    @Test func aNameThatAnotherServerHasIsNotTakenAgain() async {
+        let model = model()
+        await model.add(address: "play.myworld.example", port: "19132")
+        await model.add(address: "mc.myworld.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Myworld", "mc.myworld.example"])
+        await model.save(model.servers[1], name: "", address: "mc.myworld.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Myworld", "mc.myworld.example"])
+        await model.save(model.servers[1], name: "mc.myworld.example", address: "mc.other.example", port: "19132")
+        #expect(model.servers.map(\.name) == ["Myworld", "Other"])
     }
 
     @Test func checksAChangedAddress() async {
@@ -210,7 +244,7 @@ struct AppModelTests {
         #expect(model.screen == .edit(a))
         engine.answer = .ok
         await model.save(a, name: "New", address: "a.example", port: "19133")
-        #expect(model.servers == [Server(id: "a", name: "New", host: "a.example", port: 19133)])
+        #expect(model.servers == [Server(id: "a", name: "New", host: "a.example", port: 19133, isNamedByPlayer: true)])
         #expect(engine.checked.count == 2)
     }
 

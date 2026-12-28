@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// One saved Minecraft server. The engine reads the same JSON.
 struct Server: Codable, Identifiable, Equatable {
@@ -8,6 +9,20 @@ struct Server: Codable, Identifiable, Equatable {
     var name: String
     var host: String
     var port: Int
+    /// False while the name comes from the address.
+    var isNamedByPlayer = false
+}
+
+extension Server {
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        host = try values.decode(String.self, forKey: .host)
+        port = try values.decode(Int.self, forKey: .port)
+        // Lists from before this field: a server that nobody named had its address as name.
+        isNamedByPlayer = try values.decodeIfPresent(Bool.self, forKey: .isNamedByPlayer) ?? (name != host)
+    }
 }
 
 /// An address and port as the player typed them, cleaned up.
@@ -32,6 +47,20 @@ struct Address: Equatable {
         else { return nil }
         self.host = host
         self.port = number
+    }
+
+    /// First parts of an address that only say what it is for.
+    private static let purposes: Set = [
+        "play", "mc", "mco", "pe", "bedrock", "geo", "join", "go", "hub", "server", "www",
+    ]
+
+    /// The part of the address that names the server: "Myworld" for `play.myworld.example`. Nil for an IP
+    /// address, and if no part is left.
+    var serverName: String? {
+        guard IPv4Address(host) == nil else { return nil }
+        let part = host.split(separator: ".").dropLast().drop { Self.purposes.contains(String($0)) }.first
+        guard let part else { return nil }
+        return String((part.prefix(1).uppercased() + part.dropFirst()).prefix(Server.maxNameLength))
     }
 
     /// Whether a change to the text only put one line break into it, also in place of selected text.

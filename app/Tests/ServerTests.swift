@@ -30,6 +30,24 @@ struct AddressTests {
     }
 
     @Test(arguments: [
+        ("play.myworld.example", "Myworld"), ("myworld.example.net", "Myworld"), ("myworld.example", "Myworld"),
+        ("bedrock.play.my-world.example", "My-world"), ("play.example.com", "Example"),
+        ("myworld.play.example", "Myworld"),  // only leading parts are left out
+        ("playground.example", "Playground"), ("play2.example", "Play2"),  // only whole parts are
+        ("PLAY.MyWorld.example", "Myworld"), ("4worlds.example", "4worlds"),
+        (String(repeating: "a", count: 40) + ".example", "A" + String(repeating: "a", count: 31)),
+        ("93.184.215.14", nil), ("localhost", nil), ("play.example", nil), ("mc.hub.example", nil),
+    ])
+    func namesAServer(address: String, name: String?) {
+        #expect(Address(address: address, port: "1")?.serverName == name)
+    }
+
+    @Test(arguments: ["play", "mc", "mco", "pe", "bedrock", "geo", "join", "go", "hub", "server", "www"])
+    func leavesOutWhatAnAddressIsFor(part: String) {
+        #expect(Address(address: "\(part).myworld.example", port: "1")?.serverName == "Myworld")
+    }
+
+    @Test(arguments: [
         ("a.example", "a.example\n", true), ("a.example", "a.ex\nample", true), ("", "\n", true),
         ("a.example", "\n", true),  // with all of it selected
         ("a.example", "a\nexample", true),
@@ -51,10 +69,21 @@ struct ServerStoreTests {
     @Test func keepsServers() {
         let store = ServerStore(file: file)
         let servers = [
-            Server(name: "Ünï 🧱", host: "a.example", port: 1), Server(name: "B", host: "b.example", port: 2),
+            Server(name: "Ünï 🧱", host: "a.example", port: 1),
+            Server(name: "B", host: "b.example", port: 2, isNamedByPlayer: true),
         ]
         store.save(servers)
         #expect(store.load() == servers)
+    }
+
+    @Test func readsAListFromBeforeNamesCameFromTheAddress() throws {
+        let store = ServerStore(file: file)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let list =
+            #"[{"id":"a","name":"Home","host":"a.example","port":1},{"id":"b","name":"b.example","host":"b.example","port":2}]"#
+        try Data(list.utf8).write(to: file)
+        #expect(store.load().map(\.name) == ["Home", "b.example"])
+        #expect(store.load().map(\.isNamedByPlayer) == [true, false])
     }
 
     @Test func keepsAFileThatItCantRead() throws {
