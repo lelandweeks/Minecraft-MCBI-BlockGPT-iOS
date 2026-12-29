@@ -1,6 +1,6 @@
 # Requirements
 
-MCBI is an iPhone app that makes any Bedrock-ready Minecraft server appear on a console, under Play > Worlds with a blue "LAN world" label. The player adds a server once, and from then on only opens the app. It was built and tested for a Nintendo Switch 2 on Minecraft Bedrock 26.70.
+MCBI is an iPhone app that makes any Bedrock-ready Minecraft server appear on a console, under Play > Worlds with a blue "LAN world" label. The player adds servers, and from then on only opens the app. It was built for a Nintendo Switch 2 on Minecraft Bedrock 26.70, and tested on Xbox and PlayStation too.
 
 This file says how the parts behave. `docs/screenshots` shows every screen, and `docs/architecture.md` says how the parts fit together.
 

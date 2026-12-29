@@ -60,6 +60,21 @@ xcodebuild test -project MCBI.xcodeproj -scheme MCBI -destination 'platform=iOS 
 - `ScreenTests` shows every state of the screens without the engine. To write the pictures to a folder, set
   `TEST_RUNNER_SCREENSHOT_DIR`. `xcrun simctl ui <iPhone> appearance dark` gives the dark ones.
 
+## Releasing
+
+1. Set `MARKETING_VERSION` in `app/project.yml` to the new version and raise
+   `CURRENT_PROJECT_VERSION`, in a pull request that goes into `develop` anyway. App Store Connect
+   refuses a build number it already has.
+2. Merge `develop` into `main` with a merge commit.
+3. On `main`, run `app/upload.sh`. It builds the app and uploads it to App Store Connect.
+4. In App Store Connect, choose that build, check the page against
+   [docs/app-store.md](docs/app-store.md) and send it to review.
+5. After Apple approves it, publish a GitHub release from `main` tagged `v` and the version, such as
+   `v1.0`. The release workflow checks the tag.
+
+If Apple asks for a change to the app, raise only `CURRENT_PROJECT_VERSION` with the fix and start
+again at step 2.
+
 ## Engine
 
 ```sh

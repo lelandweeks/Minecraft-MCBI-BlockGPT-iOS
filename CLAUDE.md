@@ -31,7 +31,7 @@ swiftlint lint --strict
 
 - Never commit to `main` or `develop`. Work reaches them by pull request.
 - Branch from `develop`. Open every pull request as a draft into `develop`. Leland marks it ready, merges it and makes every release.
-- Never merge, never push to `main`, never open a pull request into `main`.
+- Never merge and never push to `main`. The only pull request into `main` is a release: `develop` into `main`, titled `Release 1.0`, opened as a draft when Leland asks for it.
 - Never push a commit whose checks fail.
 - No attribution lines in commits or pull requests. Remove any that a tool adds.
 - A commit subject and a pull request title say `area: what changed`, in lowercase and under 72 characters: `engine: announce servers on the local network`.
@@ -56,6 +56,7 @@ swiftlint lint --strict
 - Text a player sees follows the canvas, the design that Leland keeps. `docs/screenshots` shows it. It stays short.
 - Write the way people talk. No "X's own Y" or "of its own".
 - `README.md` is for players. Developer steps go to `CONTRIBUTING.md`.
+- `docs/app-store.md` is the text of the App Store page. It and `README.md` say the same, and change in the same pull request.
 - Documents say what is true now. No history, decisions or plans.
 
 ## Code
