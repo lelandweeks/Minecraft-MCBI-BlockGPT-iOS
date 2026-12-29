@@ -7,9 +7,9 @@ recorded from Minecraft Bedrock 26.60 (protocol 2225).
 
 ## The packet file
 
-`internal/packets/packets.json` is the only copy of the packets. The engine has it built in, and the
-protocol watch reads it. The forwarder serves it, and the app asks for it each time it starts with a
-saved server, so new packets need no App Store update. `internal/packets/packets.go` checks it.
+`internal/packets/packets.json` is the only copy of the packets. The engine has it built in.
+The forwarder serves it, and the app asks for it each time it starts with a saved server, so new
+packets need no App Store update. `internal/packets/packets.go` checks it.
 [CONTRIBUTING.md](../../CONTRIBUTING.md) says how to publish it and how to undo that.
 
 - `format` says how to read the file. The engine reads format 1 and refuses any other.
@@ -29,47 +29,13 @@ saved server, so new packets need no App Store update. `internal/packets/packets
 The set for 2259 (26.70) differs from the one for 2225 in one more byte each at the end of
 `NetworkSettings`, the SCTP recovery profile, and of `Transfer`, for the transfer screen settings.
 
-## Early warning: the protocol watch
+## A new Minecraft version
 
 Mojang publishes the schemas of all Bedrock packets in
 [Mojang/bedrock-protocol-docs](https://github.com/Mojang/bedrock-protocol-docs), with a tag per
-release and per preview. The "Protocol watch" workflow (`.github/workflows/protocol-watch.yml`) runs
-once a day, hashes the schemas of the packets the proxy replays, builds or reads
-(`tools/protocolwatch`) and compares them with `docs/protocol-baseline.json`. For a change in a newer
-version it opens an issue labelled `protocol-change` with the schema diff, which notifies the
-repository owner. Each change is reported once, also when its issue is closed; a failing run (for example after Mojang restructured
-the repository) is reported by GitHub as a failed workflow. GitHub turns scheduled workflows off in a public repository
-after 60 days without activity; the Actions tab turns them on again.
-
-### Template check
-
-A schema change often does not touch the bytes the proxy sends: a new optional field that the
-recorded packet leaves out, or a boolean that became a one-byte enum, look the same on the wire.
-So the issue also answers the question that matters. The bot decodes the packets of the newest set
-with the schemas of the baseline version, proves that it gets the recorded bytes back, and writes them with the schemas
-of the new version (`internal/schemacodec`). The issue gets one of three labels:
-
-- `templates-unchanged`: every template encodes to identical bytes. The documented change needs no
-  template update.
-- `templates-changed`: some bytes differ. The issue lists the recorded and the candidate bytes. The
-  candidates come from the schemas (new fields get the schema's default, removed ones are dropped)
-  and have not been tried on a console.
-- `templates-unknown`: the check could not be completed, for example because a schema uses a
-  construct the codec does not know. Treat the schema diff as the only information.
-
-### What the watch cannot tell
-
-The watch only sees what Mojang documents. New packets in the login sequence, new checks in the
-client or a different meaning of a value are invisible to it, so it does not prove that a join works
-or fails, and the issue may be about a preview version that has not reached the consoles yet. When
-the console runs the new version:
-
-1. Join through the proxy. If it works, accept the new state:
-   `go run ./tools/protocolwatch -update <tag>`, commit `docs/protocol-baseline.json`. If the
-   issue listed candidate bytes, take them over first (see "Re-recording the templates", step 3).
-2. If the join hangs, re-record the templates (below), then update the baseline.
-
-Run `go run ./tools/protocolwatch` by hand to check right now (`-tags v1.2.3,...` to name tags).
+release and per preview. A changed schema does not prove that a join fails, and the schemas do not
+show new packets in the login sequence or new checks in the client. When the console runs the new
+version, join through the proxy. If that hangs, re-record the templates (below).
 
 ## Symptoms of a changed packet
 
