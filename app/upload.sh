@@ -24,7 +24,8 @@ archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/MCBI $version 
 
 xcodebuild archive -project MCBI.xcodeproj -scheme MCBI -configuration Release \
 	-destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates
-xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist upload-options.plist \
+# Xcode's export runs rsync and fails when Homebrew's comes before the one in macOS.
+PATH="/usr/bin:$PATH" xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist upload-options.plist \
 	-allowProvisioningUpdates
 
 echo "Uploaded $version ($build), built from $(git rev-parse --short HEAD)."
