@@ -3,6 +3,8 @@
 Your friends are on a Minecraft server, but your console won't let you add it. Add it in MCBI on your
 iPhone, and it shows up in Minecraft on your console.
 
+[Get MCBI on the App Store](https://apps.apple.com/app/id6853393333). It's free.
+
 <table><tr><td>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/04-servers.png">
