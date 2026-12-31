@@ -1,0 +1,266 @@
+package lanhost
+
+// A deliberately tiny Bedrock "server": just enough of the login sequence for a console to
+// believe it has joined a world, followed by a Transfer packet to the real server.
+//
+// The packets that the console needs before it processes a Transfer were recorded from a
+// working session and are replayed from the packet file (internal/packets). Only the
+// Transfer packet is built dynamically. Nothing from the Login packet is trusted or stored.
+
+import (
+	"bytes"
+	"compress/flate"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/lelandweeks/Minecraft-MCBI-BlockGPT-iOS/engine/internal/packets"
+)
+
+// Packet IDs used in the sequence.
+const (
+	idLogin                       = 1
+	idPlayStatus                  = 2
+	idResourcePacksInfo           = 6
+	idResourcePackStack           = 7
+	idResourcePackClientResponse  = 8
+	idStartGame                   = 11
+	idRequestChunkRadius          = 69
+	idChunkRadiusUpdated          = 70
+	idTransfer                    = 85
+	idSetLocalPlayerAsInitialised = 113
+	idClientCacheStatus           = 129
+	idPlayerAuthInput             = 144
+	idUnknown145                  = 145
+	idItemRegistry                = 162
+	idUnknown313                  = 313
+	idUnknown337                  = 337
+	idRequestNetworkSettings      = 193
+	idNetworkSettings             = 143
+)
+
+const (
+	compressionThreshold = packets.CompressionThreshold
+	maxBatchSize         = 4 << 20
+	sessionTimeout       = 45 * time.Second
+)
+
+type frame struct {
+	id      uint32
+	payload []byte
+}
+
+func putUvarint32(buf *bytes.Buffer, v uint32) {
+	for v >= 0x80 {
+		buf.WriteByte(byte(v) | 0x80)
+		v >>= 7
+	}
+	buf.WriteByte(byte(v))
+}
+
+func readUvarint32(b []byte) (uint32, int, error) {
+	var v uint32
+	for i := 0; i < 5 && i < len(b); i++ {
+		v |= uint32(b[i]&0x7f) << (7 * i)
+		if b[i]&0x80 == 0 {
+			return v, i + 1, nil
+		}
+	}
+	return 0, 0, errors.New("bad varuint32")
+}
+
+// encodeBatch serialises frames into one NetherNet message. compressed selects the format used
+// after NetworkSettings: a leading algorithm byte, flate for batches above the threshold.
+func encodeBatch(frames []frame, compressed bool) ([]byte, error) {
+	var body bytes.Buffer
+	for _, f := range frames {
+		var pk bytes.Buffer
+		putUvarint32(&pk, f.id) // sub-client IDs are always 0 here
+		pk.Write(f.payload)
+		putUvarint32(&body, uint32(pk.Len()))
+		body.Write(pk.Bytes())
+	}
+	if !compressed {
+		return body.Bytes(), nil
+	}
+	if body.Len() < compressionThreshold {
+		return append([]byte{0xff}, body.Bytes()...), nil
+	}
+	var out bytes.Buffer
+	out.WriteByte(0) // flate
+	w, err := flate.NewWriter(&out, 6)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := w.Write(body.Bytes()); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func decodeBatch(data []byte, compressed bool) ([]frame, error) {
+	if compressed {
+		if len(data) == 0 {
+			return nil, errors.New("empty batch")
+		}
+		switch data[0] {
+		case 0xff:
+			data = data[1:]
+		case 0:
+			r := flate.NewReader(bytes.NewReader(data[1:]))
+			plain, err := io.ReadAll(io.LimitReader(r, maxBatchSize+1))
+			_ = r.Close()
+			if err != nil {
+				return nil, fmt.Errorf("inflate: %w", err)
+			}
+			if len(plain) > maxBatchSize {
+				return nil, errors.New("batch too large")
+			}
+			data = plain
+		default:
+			return nil, fmt.Errorf("unsupported compression %d", data[0])
+		}
+	}
+	var frames []frame
+	for len(data) > 0 {
+		length, n, err := readUvarint32(data)
+		if err != nil || int(length) > len(data)-n || length == 0 {
+			return nil, errors.New("bad packet length")
+		}
+		pk := data[n : n+int(length)]
+		data = data[n+int(length):]
+		header, hn, err := readUvarint32(pk)
+		if err != nil {
+			return nil, err
+		}
+		frames = append(frames, frame{id: header & 0x3ff, payload: pk[hn:]})
+	}
+	return frames, nil
+}
+
+// transferPayload builds the Transfer packet. end is what follows the host and the port.
+func transferPayload(host string, port uint16, end []byte) []byte {
+	var b bytes.Buffer
+	putUvarint32(&b, uint32(len(host)))
+	b.WriteString(host)
+	_ = binary.Write(&b, binary.LittleEndian, port)
+	b.Write(end)
+	return b.Bytes()
+}
+
+// packetConn is a connection that exchanges whole Bedrock batches.
+type packetConn interface {
+	ReadPacket() ([]byte, error)
+	Write([]byte) (int, error)
+	Close() error
+}
+
+// serveTransfer runs the handshake on conn with the packets of file and finishes with a Transfer
+// packet to host:port.
+// It returns when the console has been sent on its way, or on error or timeout. onSent, if set, is
+// called as soon as the Transfer packet is out.
+func serveTransfer(conn packetConn, file *packets.File, host string, port uint16, log *slog.Logger, dump bool, onSent func()) error {
+	timer := time.AfterFunc(sessionTimeout, func() { _ = conn.Close() })
+	defer timer.Stop()
+
+	compressed := false
+	recorded := file.For(0).Packets // until the console announces its protocol
+	send := func(frames ...frame) error {
+		b, err := encodeBatch(frames, compressed)
+		if err != nil {
+			return err
+		}
+		if dump {
+			for _, f := range frames {
+				log.Debug("pkt out", "id", f.id, "bytes", len(f.payload))
+			}
+		}
+		_, err = conn.Write(b)
+		return err
+	}
+
+	for {
+		data, err := conn.ReadPacket()
+		if err != nil {
+			return fmt.Errorf("read: %w", err)
+		}
+		frames, err := decodeBatch(data, compressed)
+		if err != nil {
+			return fmt.Errorf("decode: %w", err)
+		}
+		for _, f := range frames {
+			if dump && f.id != idPlayerAuthInput {
+				log.Debug("pkt in", "id", f.id, "bytes", len(f.payload))
+			}
+			switch f.id {
+			case idRequestNetworkSettings:
+				if len(f.payload) >= 4 {
+					protocol := binary.BigEndian.Uint32(f.payload)
+					recorded = file.For(protocol).Packets
+					log.Info("client protocol", "protocol", protocol)
+				}
+				// Sent in the old format, compression applies to everything after it.
+				if err := send(frame{idNetworkSettings, recorded[packets.NetworkSettings]}); err != nil {
+					return err
+				}
+				compressed = true
+			case idLogin:
+				// The Login packet is ignored on purpose: the real server authenticates the
+				// console after the transfer.
+				if err := send(frame{idPlayStatus, recorded[packets.PlayStatusLogin]}); err != nil {
+					return err
+				}
+				if err := send(frame{idResourcePacksInfo, recorded[packets.ResourcePacksInfo]}); err != nil {
+					return err
+				}
+			case idResourcePackClientResponse:
+				if len(f.payload) == 0 {
+					return errors.New("empty resource pack response")
+				}
+				// The response is a varuint32 (0 refused, 1 send packs, 2 all packs downloaded,
+				// 3 stack finished) followed by its name as a string.
+				switch f.payload[0] {
+				case 0: // refused
+					return errors.New("console refused resource packs")
+				case 3: // stack finished
+					if err := send(
+						frame{idUnknown313, recorded[packets.JigsawStructure]},
+						frame{idUnknown337, recorded[packets.VoxelShapes]},
+						frame{idStartGame, recorded[packets.StartGame]},
+						frame{idItemRegistry, recorded[packets.ItemRegistry]},
+					); err != nil {
+						return err
+					}
+				default: // 1: send packs (none offered), 2: all packs downloaded
+					if err := send(frame{idResourcePackStack, recorded[packets.ResourcePackStack]}); err != nil {
+						return err
+					}
+				}
+			case idRequestChunkRadius:
+				if err := send(
+					frame{idChunkRadiusUpdated, recorded[packets.ChunkRadiusUpdated]},
+					frame{idPlayStatus, recorded[packets.PlayStatusSpawn]},
+					frame{idUnknown145, recorded[packets.CreativeContent]},
+				); err != nil {
+					return err
+				}
+			case idSetLocalPlayerAsInitialised:
+				if err := send(frame{idTransfer, transferPayload(host, port, recorded[packets.TransferEnd])}); err != nil {
+					return err
+				}
+				log.Info("transfer packet sent", "host", host, "port", port)
+				if onSent != nil {
+					onSent()
+				}
+				time.Sleep(3 * time.Second) // let the console process it before we hang up
+				return nil
+			}
+		}
+	}
+}

@@ -1,0 +1,74 @@
+name: MCBI
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # gomobile builds the simulator half of the framework for Apple silicon only.
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+targets:
+  MCBI:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Assets.xcassets
+      - Resources
+    dependencies:
+      - framework: Frameworks/Lanhost.xcframework
+        embed: false # a static library
+      - sdk: libresolv.tbd # Go's resolver
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.mcbi.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1" # iPhone; XcodeGen sets both on every target
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: MCBI
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: This is how the console sees the server.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+  MCBITests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: MCBI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.mcbi.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+  MCBIUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+      - path: ../engine/internal/packets/packets.json # the stand-in forwarder serves it
+        buildPhase: resources
+    dependencies:
+      - target: MCBI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.mcbi.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MCBI:
+    build:
+      targets:
+        MCBI: all
+        MCBITests: [test]
+        MCBIUITests: [test]
+    run:
+      config: Release
+    test:
+      config: Debug
+      targets: [MCBITests, MCBIUITests]

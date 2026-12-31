@@ -1,0 +1,58 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - gosec
+    - govet
+    - noctx
+    - staticcheck
+    - unused
+  settings:
+    gosec:
+      excludes:
+        - G104 # errcheck finds the same, and has the exceptions below
+    errcheck:
+      exclude-functions:
+        # These write to memory, which can't fail.
+        - fmt.Fprintf(*strings.Builder)
+        - fmt.Fprintf(hash.Hash)
+        - encoding/binary.Write(*bytes.Buffer)
+        # Everything was read before, or the read has failed already.
+        - (io.ReadCloser).Close
+  exclusions:
+    rules:
+      # Lengths of packets that the engine builds or has read, far below any limit.
+      - linters: [gosec]
+        text: G115
+        path: ^(lanhost/(bedrock|nethernet|session|stun)|internal/schemacodec/codec)\.go$
+      # closeWith returns the error that it is given. The connection keeps it.
+      - linters: [errcheck]
+        source: go c\.closeWith
+      # Developer tools. They read and write the files that their flags name, and ask the address
+      # that is in a flag.
+      - linters: [gosec]
+        text: G304|G301|G306|G70[34]
+        path: ^(tools/protocolwatch|internal/schemacodec)/
+      # A number that is too large or missing counts as version 0.
+      - linters: [errcheck]
+        source: fmt\.Sscanf
+        path: ^tools/protocolwatch/main\.go$
+      # In tests a failed cleanup shows in no result, and RFC 5769 publishes its password.
+      - linters: [errcheck, noctx]
+        path: _test\.go$
+      - linters: [gosec]
+        text: G101
+        path: ^lanhost/proxy_test\.go$
+      # NetherNetProxy's test puts the length in with the next line.
+      - linters: [staticcheck]
+        text: SA9006
+        path: ^lanhost/proxy_test\.go$
+formatters:
+  enable:
+    - gofmt
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
